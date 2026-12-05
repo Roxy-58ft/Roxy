@@ -293,7 +293,7 @@ const EOPT={work:.3,genoa:.3,reach:.55,down:.85,storm:.3,night:.3,all:.4},FURLS=
 const TR={jib:.3,stay:.3,main:.3,miz:.3,furl:0,reef:0,thr:0};let SA=[],DRIVE=1;const luffing=[];
 function sail(k,col,cz,ang){
 const d=S[k],role=ROLE[k],e=TR[role],eo=EOPT[curKey]??.4,H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);
-if(k==='main'&&TR.reef){const f=[1,.78,.58][TR.reef],g=[1,.96,.9][TR.reef];H.copy(T).lerp(H,f);Cl.sub(T).multiplyScalar(g).add(T);Cl.y+=[0,.35,.7][TR.reef]}
+if(k==='main'&&TR.reef){const f=[1,.78,.58][TR.reef],g=[1,.96,.9][TR.reef];const H0=H.clone();H.copy(T).lerp(H0,f);Cl.sub(T).multiplyScalar(g).add(T);Cl.y+=[0,.35,.7][TR.reef]}
 if(d.boom){const v=Cl.clone().sub(T);v.applyAxisAngle(V(0,1,0),Math.min(85,Math.max(2,ang*(1+(e-eo)*2.2)))*Math.PI/180);Cl.copy(T).add(v);line(T,Cl,rig,boomMat)}
 else Cl.z=(cz??3)*Math.max(.25,1+(e-eo)*1.6);
 if(FURLS.includes(k)&&TR.furl>0){if(TR.furl>.97)return;const lu=H.clone().sub(T).normalize(),pr=T.clone().add(lu.clone().multiplyScalar(Cl.clone().sub(T).dot(lu)));Cl.lerp(pr,TR.furl*.95)}
