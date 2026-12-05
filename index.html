@@ -469,9 +469,13 @@ for(let i=0;i<6;i++){const sp=new THREE.Mesh(new THREE.CylinderGeometry(.015,.01
 const kingSpoke=new THREE.Mesh(new THREE.BoxGeometry(.05,.1,.05),new THREE.MeshStandardMaterial({color:'#d8402a'}));kingSpoke.position.set(0,.68,0);wheel.add(kingSpoke);
 const hub=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.1,16),ss);hub.rotation.x=Math.PI/2;wheel.add(hub);
 const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.32,8),ss);shaft.rotation.z=Math.PI/2;shaft.position.set(-.16,.98,0);binn.add(shaft);
-const wmat=new THREE.MeshStandardMaterial({color:'#000000',transparent:true,opacity:0});const wc=new THREE.Mesh(new THREE.SphereGeometry(.45,10,8),new THREE.MeshBasicMaterial({visible:false}));wc.position.set(-.32,.98,0);wc.userData={role:'helm',mat:grip.material};binn.add(wc);CTL.push(wc);
+const wmat=new THREE.MeshStandardMaterial({color:'#000000',transparent:true,opacity:0});const wc=new THREE.Mesh(new THREE.TorusGeometry(.68,.13,8,32),new THREE.MeshBasicMaterial({visible:false}));wc.position.set(-.32,.98,0);wc.rotation.y=Math.PI/2;wc.userData={role:'helm',mat:grip.material};binn.add(wc);CTL.push(wc);
+const hmat=new THREE.MeshStandardMaterial({color:'#1f6fd1',roughness:.4});const hubB=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.04,20),hmat);hubB.rotation.z=Math.PI/2;hubB.position.set(-.39,.98,0);binn.add(hubB);
+const hc=new THREE.Mesh(new THREE.SphereGeometry(.14,10,8),new THREE.MeshBasicMaterial({visible:false}));hc.position.set(-.39,.98,0);hc.userData={role:'face',mat:hmat};binn.add(hc);CTL.push(hc);
 const bmat=new THREE.MeshStandardMaterial({color:'#1f6fd1',roughness:.4});const bb=new THREE.Mesh(new THREE.BoxGeometry(.09,.09,.09),bmat);bb.position.set(-.15,.72,0);binn.add(bb);
 const bc=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshBasicMaterial({visible:false}));bc.position.copy(bb.position);bc.userData={role:'labels',mat:bmat};binn.add(bc);CTL.push(bc);
+const aLite=new THREE.MeshStandardMaterial({color:'#1e9e4a',emissive:'#1e9e4a',emissiveIntensity:.9});const aL=new THREE.Mesh(new THREE.SphereGeometry(.035,16,12),aLite);aL.position.set(-.15,.58,0);binn.add(aL);binn.userData.aLite=aLite;
+{const al=mkLabel('Anchor up');al.scale.set(.3,.075,1);al.position.set(-.2,.5,0);binn.add(al);binn.userData.aLab=al}
 const lp=new THREE.Group();lp.position.set(-.02,1.0,.2);binn.add(lp);const lmat=new THREE.MeshStandardMaterial({color:'#1b1f24',roughness:.5});
 lp.add(new THREE.Mesh(new THREE.BoxGeometry(.12,.1,.05),blk));lev.position.y=.03;lp.add(lev);
 const arm=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.2,8),ss);arm.position.y=.1;lev.add(arm);const knob=new THREE.Mesh(new THREE.SphereGeometry(.03,12,8),lmat);knob.position.y=.2;lev.add(knob);
@@ -589,7 +593,7 @@ function drawPanel(){if(!panel.visible)return;const g=pc.getContext('2d');g.clea
 g.fillStyle='#ffffff';g.font='600 60px Barlow, sans-serif';g.textAlign='left';g.fillText('Roxy · '+C[curKey].n,40,85);
 g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent+`   ·   Jib furl ${Math.round(TR.furl*100)}%  Stays'l ${Math.round(TR.sfurl*100)}%`,40,200);
 g.fillStyle='#b9c7d3';g.font='25px Barlow, sans-serif';
-['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − beside the plotter   Blue box on the pedestal: labels on/off'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
+['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Face the bow: blue hub on the wheel, or click the right stick   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − beside the plotter   Blue box on the pedestal: labels on/off'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
 
 /* controllers */
 const order=['work','genoa','reach','down','storm','night'];
@@ -597,7 +601,7 @@ const rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4(),ctrs=[],act=[null,null];
 const UP=new Set(['furl','sfurl','thr','helm','anchor']);
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-3)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45})));
 ctr.addEventListener('selectstart',()=>{const h=ctr.userData.hit;if(!h){show(order[(order.indexOf(curKey)+1)%order.length]);return}
-if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
+if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='face'){faceBow();return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
 ctr.addEventListener('selectend',()=>{act[i]=null});
 ctr.addEventListener('squeezestart',()=>{const h=ctr.userData.hit;if(h&&h!=='reef')act[i]={role:h,dir:UP.has(h)?-1:1}});
 ctr.addEventListener('squeezeend',()=>{act[i]=null});scene.add(ctr);ctrs.push(ctr)});
@@ -622,8 +626,10 @@ const inCockpit=(x,z)=>x>-5.35&&x<-2.2&&Math.abs(z)<1.4;
 const standY=(x,z)=>inCockpit(x,z)?D(x)-.15:(x>-2&&x<3.2&&Math.abs(z)<1.55)?D(.6)+.68:(x>-8.4&&x<-5.8&&Math.abs(z)<1.65)?D(-7.1)+.575:D(x)+.02;
 function setVRPose(){if(!baseRef)return;const P=V(ub.x,standY(ub.x,ub.z)+ub.h,ub.z).applyEuler(boat.rotation),yaw=ub.yaw+boat.rotation.y,qi=qq.setFromAxisAngle(V(0,1,0),yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
 ren.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})))}
+function faceBow(){const cam2=ren.xr.getCamera();cam2.getWorldDirection(vF);vF.y=0;if(vF.lengthSq()<1e-6)return;vF.normalize().applyAxisAngle(V(0,1,0),-boat.rotation.y);ub.yaw-=Math.atan2(-vF.z,vF.x);setVRPose()}
+let stickPrev=false;
 function vrMove(dt){const sess=ren.xr.getSession();if(!sess)return;let mx=0,mz=0,tx=0,ty=0;
-for(const src of sess.inputSources){const g=src.gamepad;if(!g||g.axes.length<4)continue;if(src.handedness==='left'){mx=g.axes[2];mz=g.axes[3]}else if(src.handedness==='right'){tx=g.axes[2];ty=g.axes[3];const A=g.buttons[4]?.pressed,B=g.buttons[5]?.pressed;
+for(const src of sess.inputSources){const g=src.gamepad;if(!g||g.axes.length<4)continue;if(src.handedness==='left'){mx=g.axes[2];mz=g.axes[3]}else if(src.handedness==='right'){tx=g.axes[2];ty=g.axes[3];const sc=g.buttons[3]?.pressed;if(sc&&!stickPrev)faceBow();stickPrev=!!sc;const A=g.buttons[4]?.pressed,B=g.buttons[5]?.pressed;
 if(A&&!abPrev[0]){windI.value=Math.max(0,+windI.value-5);windTick();heelTick();uiTick(true)}if(B&&!abPrev[1]){windI.value=Math.min(60,+windI.value+5);windTick();heelTick();uiTick(true)}abPrev[0]=!!A;abPrev[1]=!!B}}
 const atHelm=ub.x<-4.55&&ub.x>-5.6&&Math.abs(ub.z)<1;helmO=atHelm;
 if(atHelm&&phys){if(Math.abs(tx)>.15){TR.helm=clamp(TR.helm+tx*dt*.9,-1,1);tIn.helm.value=Math.round(TR.helm*100)}}
@@ -679,7 +685,7 @@ if(!still)wave(et*(sea.s>1?1.15:1));
 heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));
 if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
 if(et-uiT>.25){uiT=et;const full=et-limT>1;if(full)limT=et;uiTick(full)}
-if(cardTWD!==NAV.twd)drawCard();if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
+if(cardTWD!==NAV.twd)drawCard();if(binn.userData.aState!==ANC.down){binn.userData.aState=ANC.down;const c=ANC.down?'#d8402a':'#1e9e4a';binn.userData.aLite.color.set(c);binn.userData.aLite.emissive.set(c);const L=binn.userData.aLab,cv=L.material.map.image,g=cv.getContext('2d');g.clearRect(0,0,256,64);g.fillStyle=ANC.down?'rgba(150,30,20,.9)':'rgba(10,22,34,.85)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='600 32px Barlow, sans-serif';g.textAlign='center';g.fillText(ANC.down?'Anchor DOWN':'Anchor up',128,44);L.material.map.needsUpdate=true}if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
 lev.rotation.z=-TR.thr*.7;cardG.rotation.y=-Math.PI/2+NAV.hdg*DEG;wheel.rotation.z=-TR.helm*2.6;rudder.rotation.y=TR.helm*.55;
 windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;anemo.rotation.y+=dt*W.aws*.35;
 luffing.forEach((m,j)=>{m.position.z=still?0:Math.sin(et*26+j*1.7)*.05});
