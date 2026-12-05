@@ -118,6 +118,9 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 <label>Throttle (astern · ahead)<input type="range" id="t-thr" min="-100" max="100" value="0"></label>
 <label>Helm (port · starboard)<input type="range" id="t-helm" min="-100" max="100" value="0"></label>
 <div class="reefs"><button type="button" id="helmc">Center helm</button></div>
+<div class="reefs"><span>Sails</span><button type="button" id="s-down" aria-pressed="false">Drop sails</button></div>
+<div class="reefs"><span>Anchor</span><button type="button" id="a-drop">Drop</button><button type="button" id="a-more">+10 m</button><button type="button" id="a-up">Weigh</button></div>
+<div class="reefs"><span>Chart</span><button type="button" id="z-out">−</button><button type="button" id="z-in">+</button></div>
 <div class="reefs"><span>Reef main</span><button type="button" data-r="0">Full</button><button type="button" data-r="1">1</button><button type="button" data-r="2">2</button></div>
 </div>
 <p class="navline" id="navline"></p>
@@ -333,7 +336,7 @@ const r=app(W.tws,W.twa,NAV.bs);W.aws=r.aws;W.awa=r.awa;W.irons=W.twa<38}
 /* sails */
 const ROLE={blade:'jib',genoa:'jib',code0:'jib',asym:'jib',stay:'stay',spare:'stay',main:'main',tri:'main',mizzen:'miz',mzstay:'miz'};
 const FURLS=['blade','genoa','code0'],LEADS=['blade','genoa'];
-const TR={jib:.3,stay:.3,main:.3,miz:.3,furl:0,reef:0,thr:0,lead:.5,helm:0};let SA=[],DRIVE=1;const luffing=[],TT=[];
+const TR={jib:.3,stay:.3,main:.3,miz:.3,furl:0,reef:0,thr:0,lead:.5,helm:0,down:false};let SA=[],DRIVE=1;const luffing=[],TT=[];
 const ttGeo=new THREE.PlaneGeometry(.5,.07).translate(.25,0,0),ttR=new THREE.MeshBasicMaterial({color:'#ff3b30',side:THREE.DoubleSide}),ttG=new THREE.MeshBasicMaterial({color:'#2ecc71',side:THREE.DoubleSide});
 function sail(k,col){
 const d=S[k],role=ROLE[k],e=TR[role],eo=EOf(W.awa),sd=W.side,H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);
@@ -365,7 +368,7 @@ const o=new CSS2DObject(el);o.position.copy(pt(.3,.5));rig.add(o);
 }
 let built={side:0,awa:0,irons:null};
 function buildRig(){const c=C[curKey];rig.traverse(o=>{if(o.element)o.element.remove();if(o.geometry&&o.geometry!==ttGeo)o.geometry.dispose()});rig.clear();SA=[];luffing.length=0;TT.length=0;
-const cols=c.sails.map((s,i)=>c.own?OWN[s]:c.col[i%c.col.length]);c.sails.forEach((s,i)=>sail(s,cols[i]));
+const cols=c.sails.map((s,i)=>c.own?OWN[s]:c.col[i%c.col.length]);if(!TR.down)c.sails.forEach((s,i)=>sail(s,cols[i]));
 AH=0;AREA=0;let dd=0;SA.forEach(q=>{AH+=q.area*q.h*q.kf;AREA+=q.area;dd+=q.area*q.dr});DRIVE=AREA?dd/AREA:0;
 built={side:W.side,awa:W.awa,irons:W.irons};uiTick(true);return cols}
 
@@ -383,12 +386,16 @@ cells.forEach(([l,v,u],i)=>{const x=i*w;g.fillStyle='#16202b';g.fillRect(x+8,8,w
 g.fillStyle=(l==='HEEL'&&h>=29)||ko||(l==='AWA'&&W.irons)?'#ff6b5a':'#ffffff';g.font='600 78px Barlow, sans-serif';g.fillText(v,x+w/2,160);g.fillStyle='#7fb2d9';g.font='28px Barlow, sans-serif';g.fillText(u,x+w/2,222)});itx.needsUpdate=true}
 const pcv=document.createElement('canvas');pcv.width=640;pcv.height=480;const ptx2=new THREE.CanvasTexture(pcv);ptx2.colorSpace=THREE.SRGBColorSpace;
 const isl=[[[2600,-1800],[3300,-1200],[3000,-300],[2100,-600],[1900,-1400]],[[-1200,2400],[-400,3200],[-900,4100],[-1900,3600]],[[4200,1800],[5200,2300],[5100,3300],[4300,3100]],[[-3600,-2600],[-2700,-2100],[-3000,-1200],[-3900,-1500]]];
-const MPP=6;
+let MPP=6;const ZOOMS=[1.5,3,6,12,25,50,100,200,400];const zoomBy=d=>{const i=clamp(ZOOMS.indexOf(MPP)+d,0,ZOOMS.length-1);MPP=ZOOMS[i];drawPlot()};
+const depthAt=(x,z)=>18+6*Math.sin(x/400)+4*Math.cos(z/300);
+const ANC={down:false,x:0,z:0,rode:0};
 function drawPlot(){const g=pcv.getContext('2d'),aw=W.awa;g.save();g.fillStyle='#bfe0f2';g.fillRect(0,0,640,400);
 g.translate(320,240);g.rotate(-NAV.hdg*DEG);const P=(x,z)=>[(z-NAV.bz)/MPP,-(x-NAV.bx)/MPP];
 g.strokeStyle='#8cc4e2';g.lineWidth=1.5;for(let r=1200;r<9000;r+=1100){g.beginPath();const[cx,cy]=P(800,600);g.ellipse(cx,cy,r/MPP,r*.7/MPP,.3,0,Math.PI*2);g.stroke()}
 isl.forEach(pl=>{g.beginPath();pl.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.closePath();g.fillStyle='#f2deae';g.fill();g.strokeStyle='#a68a55';g.stroke()});
 if(TRACK.length>1){g.strokeStyle='#c0392b';g.setLineDash([6,6]);g.lineWidth=3;g.beginPath();TRACK.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke();g.setLineDash([])}
+if(ANC.down){const[a,b]=P(ANC.x,ANC.z),sw=Math.sqrt(Math.max(0,ANC.rode**2-depthAt(ANC.x,ANC.z)**2))/MPP;g.strokeStyle='#7a2b22';g.setLineDash([4,5]);g.lineWidth=2;g.beginPath();g.arc(a,b,Math.max(4,sw),0,Math.PI*2);g.stroke();g.setLineDash([]);
+g.save();g.translate(a,b);g.rotate(NAV.hdg*DEG);g.strokeStyle='#7a2b22';g.lineWidth=3;g.beginPath();g.moveTo(0,-10);g.lineTo(0,9);g.moveTo(-8,3);g.quadraticCurveTo(0,14,8,3);g.moveTo(-5,-6);g.lineTo(5,-6);g.stroke();g.restore()}
 g.rotate(NAV.hdg*DEG);g.strokeStyle='#1b1f24';g.lineWidth=2;g.beginPath();g.moveTo(0,0);g.lineTo(0,-170);g.stroke();
 g.fillStyle='#1b1f24';g.beginPath();g.moveTo(0,-18);g.lineTo(11,14);g.lineTo(0,8);g.lineTo(-11,14);g.closePath();g.fill();
 g.rotate(-NAV.hdg*DEG);g.fillStyle='#d7263d';g.font='600 22px Barlow, sans-serif';g.textAlign='center';g.fillText('N',0,-200);g.restore();
@@ -396,10 +403,12 @@ g.save();g.translate(565,78);g.fillStyle='rgba(16,21,27,.85)';g.beginPath();g.ar
 g.fillStyle='#ff6b5a';g.beginPath();g.arc(0,0,52,-Math.PI/2-Math.PI/3,-Math.PI/2);g.lineTo(0,0);g.fill();g.fillStyle='#34c759';g.beginPath();g.arc(0,0,52,-Math.PI/2,-Math.PI/2+Math.PI/3);g.lineTo(0,0);g.fill();
 const a=(-W.side*aw)*DEG;g.strokeStyle='#ffffff';g.lineWidth=5;g.beginPath();g.moveTo(0,0);g.lineTo(Math.sin(a)*48,-Math.cos(a)*48);g.stroke();
 g.fillStyle='#fff';g.font='600 18px Barlow, sans-serif';g.textAlign='center';g.fillText('AWA',0,80);g.restore();
-const dep=18+6*Math.sin(NAV.bx/400)+4*Math.cos(NAV.bz/300);
+const dep=depthAt(NAV.bx,NAV.bz);
 g.fillStyle='#10151b';g.fillRect(0,400,640,80);const cells=[['SOG',NAV.bs.toFixed(1)+' kn'],['COG',deg3(NAV.hdg)],['TWD',deg3(NAV.twd)],['TWA',Math.round(W.twa)+'° '+ps()],['AWS',W.aws.toFixed(0)+' kn'],['DEPTH',dep.toFixed(0)+' m']];
 g.textAlign='center';cells.forEach(([l,v],i)=>{const x=i*640/6+640/12;g.fillStyle='#7fb2d9';g.font='600 18px Barlow, sans-serif';g.fillText(l,x,425);g.fillStyle='#fff';g.font='600 26px Barlow, sans-serif';g.fillText(v,x,460)});
-g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,8,250,30);g.fillStyle='#fff';g.font='16px Barlow, sans-serif';g.textAlign='left';g.fillText(LIVE?LIVE.name+' · live wind':'Sample chart · not for navigation',14,28);ptx2.needsUpdate=true}
+g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,8,250,30);g.fillStyle='#fff';g.font='16px Barlow, sans-serif';g.textAlign='left';g.fillText(LIVE?LIVE.name+' · live wind':'Sample chart · not for navigation',14,28);
+const rng=320*MPP/1852;g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,360,230,32);g.fillStyle='#fff';g.font='600 17px Barlow, sans-serif';g.fillText(`Range ${rng<1?rng.toFixed(2):rng.toFixed(1)} nm  ·  zoom ${ZOOMS.indexOf(MPP)+1}/${ZOOMS.length}`,14,382);
+if(ANC.down){g.fillStyle='rgba(122,43,34,.9)';g.fillRect(400,8,232,30);g.fillStyle='#fff';g.fillText(`Anchored · ${Math.round(ANC.rode)} m rode`,410,28)}ptx2.needsUpdate=true}
 const mcv=document.createElement('canvas');mcv.width=320;mcv.height=96;const mtx=new THREE.CanvasTexture(mcv);mtx.colorSpace=THREE.SRGBColorSpace;
 const mspr=new THREE.Sprite(new THREE.SpriteMaterial({map:mtx,depthTest:false,fog:false}));mspr.scale.set(2,.6,1);mspr.renderOrder=9;
 function drawMast(){const g=mcv.getContext('2d');g.clearRect(0,0,320,96);g.fillStyle='rgba(10,22,34,.85)';g.fillRect(0,0,320,96);g.fillStyle='#fff';g.font='600 30px Barlow, sans-serif';g.textAlign='center';
@@ -454,9 +463,9 @@ const cup=new THREE.Mesh(new THREE.SphereGeometry(.06,10,8,0,Math.PI*2,0,Math.PI
 /* cockpit controls */
 const winchMat=new THREE.MeshStandardMaterial({color:'#c9ccd0',metalness:.7,roughness:.3});
 const winchG=new THREE.Group();winchG.visible=false;boat.add(winchG);
-[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Furler',-2.2,.85],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3]].forEach(([role,txt,x,z])=>{
-const g=new THREE.Group();g.position.set(x,role==='reef'?D(x)+1.3:D(x)+.32,z);const mat=winchMat.clone();
-g.add(new THREE.Mesh(role==='reef'||role==='lead'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
+[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Furler',-2.2,.85],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-2.12,1.55],['zout','Chart −',-2.12,.35]].forEach(([role,txt,x,z])=>{
+const g=new THREE.Group();g.position.set(role==='zin'||role==='zout'?x+.03:x,role==='reef'||role==='douse'?D(x)+1.3:role==='zin'||role==='zout'?D(-2)+1.12:D(x)+.32,z);const mat=winchMat.clone();
+g.add(new THREE.Mesh(role==='reef'||role==='douse'||role==='lead'||role==='zin'||role==='zout'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
 const lb=mkLabel(txt);lb.position.y=.3;g.add(lb);const col=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),new THREE.MeshBasicMaterial({visible:false}));col.userData={role,mat};g.add(col);CTL.push(col);winchG.add(g)});
 
 /* environment */
@@ -494,9 +503,9 @@ function uiTick(full){const V=W.tws,t=Math.abs(heelT),ko=heelT>90;windO.textCont
 if(!phys){heelO.className='heel';heelO.setAttribute('aria-disabled','true');heelO.textContent='No heel';over.hidden=true;limO.textContent='Overlay only: heel and sailing are off with all ten sails shown.';driveO.textContent='';navO.textContent=''}
 else{heelO.setAttribute('aria-disabled','false');over.hidden=!ko;if(ko)overT.textContent=` ${Math.round(AREA)} m² up in ${V.toFixed(0)} kn. Reef earlier.`;
 const r=Math.round(t);heelO.className='heel '+(ko?'ko':t>=29?'wet':t>=22?'op':t>=12?'pw':'ok');
-heelO.textContent=W.irons?'In irons: bear away':ko?'Over: mast in the water':t>=29?`Heel ${r}° · lee rail under, green water on deck`:t>=22?`Heel ${r}° · overpowered, reef now`:t>=12?`Heel ${r}° · powered up`:`Heel ${r}° · comfortable`;
+heelO.textContent=TR.down?'Sails down':W.irons?'In irons: bear away':ko?'Over: mast in the water':t>=29?`Heel ${r}° · lee rail under, green water on deck`:t>=22?`Heel ${r}° · overpowered, reef now`:t>=12?`Heel ${r}° · powered up`:`Heel ${r}° · comfortable`;
 driveO.textContent=`Drive ${Math.round(DRIVE*100)}%`+(W.irons?' · head to wind':luffing.length?' · sails luffing, sheet in':TT.some(q=>q.st==='stall')?' · sails stalled, ease out':'');
-navO.textContent=`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
+navO.textContent=(ANC.down?`ANCHORED · ${Math.round(ANC.rode)} m rode in ${depthAt(ANC.x,ANC.z).toFixed(0)} m · `:'')+`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
 if(full)updLimits()}
 syncUI();drawPanel();drawInst();drawPlot();drawMast()}
 windI.addEventListener('input',()=>{windTick();heelTick();uiTick(true)});
@@ -525,8 +534,8 @@ function show(k){const c=C[k];curKey=k;phys=k!=='all';
 windI.disabled=!phys;
 if(LIVE){NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':c.env==='night'?'night':'day',liveSea())}
 else{NAV.twd=0;NAV.wdir=0;windI.value=c.wind;setEnv(c.env,c.sea)}
-NAV.hdg=wrap(NAV.twd+c.twa+360);NAV.bs=phys?Math.min(9.2,c.wind*spf(c.twa)*.9):0;TRACK.length=0;
-windTick();const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,furl:0,reef:c.reef||0,thr:0,helm:0,lead:.5});
+if(ANC.down)weighAnchor();NAV.hdg=wrap(NAV.twd+c.twa+360);NAV.bs=phys?Math.min(9.2,c.wind*spf(c.twa)*.9):0;TRACK.length=0;
+windTick();const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,furl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}
 drawCard();const cols=buildRig();heelTick();heelN=heelT>90?0:heelT;
 btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
 cap.innerHTML='<h2></h2><p class="wx"></p><p class="note"></p><ul></ul>';cap.querySelector('.wx').textContent=LIVE?`Live: ${LIVE.name}`:c.wx;
@@ -545,23 +554,23 @@ const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.525),new THREE.MeshBasic
 function drawPanel(){if(!panel.visible)return;const g=pc.getContext('2d');g.clearRect(0,0,1024,448);g.fillStyle='rgba(10,22,34,.9)';g.fillRect(0,0,1024,448);
 g.fillStyle='#ffffff';g.font='600 60px Barlow, sans-serif';g.textAlign='left';g.fillText('Roxy · '+C[curKey].n,40,85);
 g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent,40,200);
-g.fillStyle='#b9c7d3';g.font='28px Barlow, sans-serif';
-['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Reef button on the main mast'].forEach((t,i)=>g.fillText(t,40,260+i*38));ptx.needsUpdate=true}
+g.fillStyle='#b9c7d3';g.font='25px Barlow, sans-serif';
+['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − buttons beside the plotter'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
 
 /* controllers */
 const order=['work','genoa','reach','down','storm','night'];
 const rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4(),ctrs=[],act=[null,null];let dirty=false,lastB=0;
-const UP=new Set(['furl','thr','helm']);
+const UP=new Set(['furl','thr','helm','anchor']);
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-3)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45})));
 ctr.addEventListener('selectstart',()=>{const h=ctr.userData.hit;if(!h){show(order[(order.indexOf(curKey)+1)%order.length]);return}
-if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}act[i]={role:h,dir:UP.has(h)?1:-1}});
+if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='douse'){setDown(!TR.down);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
 ctr.addEventListener('selectend',()=>{act[i]=null});
 ctr.addEventListener('squeezestart',()=>{const h=ctr.userData.hit;if(h&&h!=='reef')act[i]={role:h,dir:UP.has(h)?-1:1}});
 ctr.addEventListener('squeezeend',()=>{act[i]=null});scene.add(ctr);ctrs.push(ctr)});
 function vrHands(dt,et){for(const ctr of ctrs){tmpM.identity().extractRotation(ctr.matrixWorld);rc.ray.origin.setFromMatrixPosition(ctr.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
 const h=rc.intersectObjects(CTL,false)[0];ctr.userData.hit=h&&h.distance<3?h.object.userData.role:null}
 CTL.forEach(c=>c.userData.mat.emissive&&c.userData.mat.emissive.set(ctrs.some(t=>t.userData.hit===c.userData.role)?'#2f6fb0':'#000000'));
-act.forEach(a=>{if(!a||!phys)return;const r=a.role,rate=r==='furl'?.3:r==='thr'?.5:r==='helm'?.7:r==='lead'?.25:.18,lo=(r==='thr'||r==='helm')?-1:0;
+act.forEach(a=>{if(a&&a.role==='anchor'){if(ANC.down){ANC.rode=clamp(ANC.rode+a.dir*2*dt,0,160);if(ANC.rode<depthAt(ANC.x,ANC.z)*.95)weighAnchor()}return}if(!a||!phys)return;const r=a.role,rate=r==='furl'?.3:r==='thr'?.5:r==='helm'?.7:r==='lead'?.25:.18,lo=(r==='thr'||r==='helm')?-1:0;
 TR[r]=clamp(TR[r]+a.dir*rate*dt,lo,1);if(r==='thr'||r==='helm'){if(Math.abs(TR[r])<.03&&a.dir*TR[r]<=0)TR[r]=0;tIn[r].value=Math.round(TR[r]*100);return}dirty=true});
 if(dirty&&et-lastB>.12){buildRig();dirty=false;lastB=et}}
 const xrmsg=$('xrmsg'),bVR=$('xrvr'),bAR=$('xrar');let saved=null;
@@ -594,6 +603,27 @@ const c=C[curKey];if(LIVE)setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':c.env==='night
 bVR.addEventListener('click',()=>startXR('vr'));bAR.addEventListener('click',()=>startXR('ar'));
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)xrmsg.textContent='Headset ready. Labels show on screen only; in the headset use the panel.'}).catch(()=>{})}
 
+/* drop or hoist all sails */
+const bDown=$('s-down');function setDown(v){if(!phys)return;TR.down=v;bDown.textContent=v?'Hoist sails':'Drop sails';bDown.setAttribute('aria-pressed',v);buildRig()}
+bDown.addEventListener('click',()=>setDown(!TR.down));
+/* anchor */
+const ancMat=new THREE.MeshStandardMaterial({color:'#4a4f55',metalness:.7,roughness:.4});const bowAnc=new THREE.Group();bowAnc.position.set(9.25,D(XB)-.25,0);boat.add(bowAnc);
+{const sh=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.6,8),ancMat);sh.position.y=-.25;bowAnc.add(sh);const fl=new THREE.Mesh(new THREE.TorusGeometry(.2,.04,6,12,Math.PI),ancMat);fl.rotation.z=Math.PI;fl.position.y=-.45;bowAnc.add(fl)}
+const chainG=new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,0),V(0,0,0)]);const chain=new THREE.Line(chainG,new THREE.LineBasicMaterial({color:'#2b2b2b'}));chain.visible=false;chain.frustumCulled=false;scene.add(chain);
+const ancM=new THREE.Mesh(new THREE.ConeGeometry(.5,1,8),ancMat);ancM.visible=false;scene.add(ancM);
+function dropAnchor(){if(ANC.down)return;const bow=V(9.2,0,0).applyAxisAngle(V(0,1,0),-NAV.hdg*DEG);ANC.x=NAV.bx+bow.x;ANC.z=NAV.bz+bow.z;const d=depthAt(ANC.x,ANC.z);ANC.rode=Math.round(d*5);ANC.down=true;bowAnc.visible=false;chain.visible=ancM.visible=true;TR.thr=0;tIn.thr.value=0;uiTick(false)}
+function weighAnchor(){ANC.down=false;ANC.rode=0;bowAnc.visible=true;chain.visible=ancM.visible=false;uiTick(false)}
+$('a-drop').addEventListener('click',dropAnchor);$('a-up').addEventListener('click',weighAnchor);
+$('a-more').addEventListener('click',()=>{if(ANC.down)ANC.rode=clamp(ANC.rode+10,0,160)});
+$('z-in').addEventListener('click',()=>zoomBy(-1));$('z-out').addEventListener('click',()=>zoomBy(1));
+const bowW=new THREE.Vector3();
+function anchorTick(dt){if(!ANC.down)return;const d=depthAt(ANC.x,ANC.z),scope=Math.sqrt(Math.max(0,ANC.rode**2-d**2));
+NAV.hdg=wrap(NAV.hdg+wrap(NAV.twd-NAV.hdg)*Math.min(1,dt*.25)+360);
+const dw=(NAV.twd+180)*DEG,bow=V(9.2,0,0).applyAxisAngle(V(0,1,0),-NAV.hdg*DEG);let px=NAV.bx+bow.x+Math.cos(dw)*.6*dt,pz=NAV.bz+bow.z+Math.sin(dw)*.6*dt;
+const dx=px-ANC.x,dz=pz-ANC.z,dist=Math.hypot(dx,dz);if(dist>scope){px=ANC.x+dx/dist*scope;pz=ANC.z+dz/dist*scope}
+NAV.bx=px-bow.x;NAV.bz=pz-bow.z;
+boat.updateMatrixWorld();boat.localToWorld(bowW.set(9.3,D(XB)-.1,0));const ax=ANC.x-NAV.bx,az=ANC.z-NAV.bz,pa=chainG.attributes.position;
+pa.setXYZ(0,bowW.x,bowW.y,bowW.z);pa.setXYZ(1,(bowW.x+ax)/2,-Math.min(d,6)*.6,(bowW.z+az)/2);pa.setXYZ(2,ax,-Math.min(d,6),az);pa.needsUpdate=true;ancM.position.set(ax,-Math.min(d,6),az)}
 /* boot */
 const start=location.hash.slice(1);show(C[start]?start:'work');
 const size=()=>{const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);lr.setSize(w,h);cam.aspect=w/h;cam.fov=w<520?58:42;cam.updateProjectionMatrix()};
@@ -605,8 +635,9 @@ ren.setAnimationLoop(()=>{const dt=Math.min(.05,clk.getDelta()),et=clk.elapsedTi
 NAV.gust=LIVE&&phys?Math.max(0,(LIVE.gust-LIVE.tws)*Math.sin(et*.11)*Math.sin(et*.29+1)):0;
 windTick();
 if(phys){const ko=heelT>90,h=Math.abs(heelN),sb=ko?0:Math.min(9.2,W.tws*spf(W.twa)*DRIVE*(h>25?.8:1)),th=TR.thr,mb=th>0?th*8:th*4,bsT=th<0?mb+sb*.3:Math.min(9.2,Math.hypot(sb,mb));
-NAV.bs+=(bsT-NAV.bs)*Math.min(1,dt*(bsT>NAV.bs?.2:.07));const sp=NAV.bs;NAV.hdg=wrap(NAV.hdg+TR.helm*10*(Math.min(Math.abs(sp),7)/6+.2)*Math.sign(sp||1)*dt+360);
-const m=sp*.5144*dt;NAV.bx+=Math.cos(NAV.hdg*DEG)*m;NAV.bz+=Math.sin(NAV.hdg*DEG)*m;
+const bsA=ANC.down?0:bsT;NAV.bs+=(bsA-NAV.bs)*Math.min(1,dt*(ANC.down?.6:bsA>NAV.bs?.2:.07));const sp=NAV.bs;
+if(ANC.down)anchorTick(dt);else{NAV.hdg=wrap(NAV.hdg+TR.helm*10*(Math.min(Math.abs(sp),7)/6+.2)*Math.sign(sp||1)*dt+360);
+const m=sp*.5144*dt;NAV.bx+=Math.cos(NAV.hdg*DEG)*m;NAV.bz+=Math.sin(NAV.hdg*DEG)*m}
 if(et-trT>1){trT=et;TRACK.push([NAV.bx,NAV.bz]);if(TRACK.length>900)TRACK.shift()}
 if(W.side!==built.side||W.irons!==built.irons||Math.abs(W.awa-built.awa)>4){if(et-lastB>.15){buildRig();lastB=et}}
 heelTick()}else NAV.bs=0;
