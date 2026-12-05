@@ -434,9 +434,9 @@ lp.add(new THREE.Mesh(new THREE.BoxGeometry(.12,.1,.05),blk));lev.position.y=.03
 const arm=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.2,8),ss);arm.position.y=.1;lev.add(arm);const knob=new THREE.Mesh(new THREE.SphereGeometry(.03,12,8),lmat);knob.position.y=.2;lev.add(knob);
 const tl=mkLabel('Throttle');tl.position.set(0,.26,.2);lp.add(tl);const tc=new THREE.Mesh(new THREE.SphereGeometry(.2,10,8),new THREE.MeshBasicMaterial({visible:false}));tc.userData={role:'thr',mat:lmat};tc.position.y=.1;lp.add(tc);CTL.push(tc);
 /* plotter on a raised guard arm, forward of the compass so the compass stays readable */
-const arm2=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.6,8),ss);arm2.position.set(.2,1.3,0);binn.add(arm2);
-const pod=new THREE.Group();pod.position.set(.2,1.68,0);pod.rotation.set(0,-Math.PI/2,0);binn.add(pod);pod.rotateX(-.25);
-pod.add(new THREE.Mesh(new THREE.BoxGeometry(.5,.38,.05),blk));const scr=new THREE.Mesh(new THREE.PlaneGeometry(.46,.345),new THREE.MeshBasicMaterial({map:ptx2}));scr.position.z=.027;pod.add(scr)}
+const pod=new THREE.Group();pod.position.set(-2.12,D(-2)+1.12,.95);pod.rotation.set(0,-Math.PI/2,0);boat.add(pod);pod.rotateX(-.12);
+pod.add(new THREE.Mesh(new THREE.BoxGeometry(.86,.66,.06),blk));const scr=new THREE.Mesh(new THREE.PlaneGeometry(.8,.6),new THREE.MeshBasicMaterial({map:ptx2}));scr.position.z=.031;pod.add(scr);
+const brk=new THREE.Mesh(new THREE.BoxGeometry(.08,.5,.08),ss);brk.position.set(-2.12,D(-2)+.8,.95);boat.add(brk)}
 /* windex with red reference tabs, and anemometer */
 const vaneM=new THREE.MeshStandardMaterial({color:'#e6e2d8',metalness:.3,roughness:.5}),vaneR=new THREE.MeshStandardMaterial({color:'#d8402a',roughness:.5}),vaneB=new THREE.MeshStandardMaterial({color:'#15181c',roughness:.5});
 const mtop=D(.2)+24.2,windex=new THREE.Group();windex.position.set(.2,mtop+.4,0);boat.add(windex);
@@ -546,7 +546,7 @@ function drawPanel(){if(!panel.visible)return;const g=pc.getContext('2d');g.clea
 g.fillStyle='#ffffff';g.font='600 60px Barlow, sans-serif';g.textAlign='left';g.fillText('Roxy · '+C[curKey].n,40,85);
 g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent,40,200);
 g.fillStyle='#b9c7d3';g.font='28px Barlow, sans-serif';
-['Winch / lead / furler: Trigger = in   Grip = out','Wheel: Trigger = turn starboard   Grip = turn port','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Reef button on the main mast'].forEach((t,i)=>g.fillText(t,40,260+i*38));ptx.needsUpdate=true}
+['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Reef button on the main mast'].forEach((t,i)=>g.fillText(t,40,260+i*38));ptx.needsUpdate=true}
 
 /* controllers */
 const order=['work','genoa','reach','down','storm','night'];
@@ -570,19 +570,22 @@ if(!navigator.xr){xrmsg.textContent='No headset found. Open this page in the Met
 try{if(!await navigator.xr.isSessionSupported(type)){xrmsg.textContent=(mode==='vr'?'VR':'Mixed reality')+' is not available here. Open the GitHub page in the Meta Quest Browser.';return}
 const sess=await navigator.xr.requestSession(type,{requiredFeatures:['local-floor']});
 ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(sess);xrMode=mode;ctl.autoRotate=false;
-if(mode==='vr'){winchG.visible=true;baseRef=ren.xr.getReferenceSpace();ub.x=-5.1;ub.z=0;ub.yaw=-Math.PI/2;boat.add(panel);panel.position.set(-1.1,D(-1.1)+2.0,0);panel.rotation.set(0,-Math.PI/2,0);panel.scale.setScalar(1);setVRPose()}
+if(mode==='vr'){winchG.visible=true;baseRef=ren.xr.getReferenceSpace();ub.x=-5.1;ub.z=0;ub.yaw=-Math.PI/2;ub.h=0;boat.add(panel);panel.position.set(-1.1,D(-1.1)+2.0,0);panel.rotation.set(0,-Math.PI/2,0);panel.scale.setScalar(1);setVRPose()}
 else{saved={bg:scene.background,fog:scene.fog};scene.background=null;scene.fog=null;[sky,water,day,land,night].forEach(o=>o.visible=false);arG.add(boat);arG.scale.setScalar(.02);arG.position.set(0,.75,-.9);arG.visible=true;
 scene.add(panel);panel.position.set(0,1.5,-.95);panel.rotation.set(0,0,0);panel.scale.setScalar(.55)}
 panel.visible=true;drawPanel();sess.addEventListener('end',endXR)}catch(e){xrmsg.textContent='Could not start: '+e.message+'. If you opened the Claude link, use the GitHub page instead.'}}
-let baseRef=null,snapReady=true;const abPrev=[false,false];const ub={x:-5.1,z:0,yaw:-Math.PI/2},vF=new THREE.Vector3(),vR=new THREE.Vector3(),qq=new THREE.Quaternion();
+let baseRef=null,snapReady=true,helmO=false;const abPrev=[false,false];const ub={x:-5.1,z:0,yaw:-Math.PI/2,h:0},vF=new THREE.Vector3(),vR=new THREE.Vector3(),qq=new THREE.Quaternion();
 const inCockpit=(x,z)=>x>-5.35&&x<-2.2&&Math.abs(z)<1.4;
 const standY=(x,z)=>inCockpit(x,z)?D(x)-.15:(x>-2&&x<3.2&&Math.abs(z)<1.55)?D(.6)+.68:(x>-8.4&&x<-5.8&&Math.abs(z)<1.65)?D(-7.1)+.575:D(x)+.02;
-function setVRPose(){if(!baseRef)return;const P=V(ub.x,standY(ub.x,ub.z),ub.z).applyEuler(boat.rotation),yaw=ub.yaw+boat.rotation.y,qi=qq.setFromAxisAngle(V(0,1,0),yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
+function setVRPose(){if(!baseRef)return;const P=V(ub.x,standY(ub.x,ub.z)+ub.h,ub.z).applyEuler(boat.rotation),yaw=ub.yaw+boat.rotation.y,qi=qq.setFromAxisAngle(V(0,1,0),yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
 ren.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})))}
-function vrMove(dt){const sess=ren.xr.getSession();if(!sess)return;let mx=0,mz=0,tx=0;
-for(const src of sess.inputSources){const g=src.gamepad;if(!g||g.axes.length<4)continue;if(src.handedness==='left'){mx=g.axes[2];mz=g.axes[3]}else if(src.handedness==='right'){tx=g.axes[2];const A=g.buttons[4]?.pressed,B=g.buttons[5]?.pressed;
+function vrMove(dt){const sess=ren.xr.getSession();if(!sess)return;let mx=0,mz=0,tx=0,ty=0;
+for(const src of sess.inputSources){const g=src.gamepad;if(!g||g.axes.length<4)continue;if(src.handedness==='left'){mx=g.axes[2];mz=g.axes[3]}else if(src.handedness==='right'){tx=g.axes[2];ty=g.axes[3];const A=g.buttons[4]?.pressed,B=g.buttons[5]?.pressed;
 if(A&&!abPrev[0]){windI.value=Math.max(0,+windI.value-5);windTick();heelTick();uiTick(true)}if(B&&!abPrev[1]){windI.value=Math.min(60,+windI.value+5);windTick();heelTick();uiTick(true)}abPrev[0]=!!A;abPrev[1]=!!B}}
-if(Math.abs(tx)>.6&&snapReady){ub.yaw-=Math.sign(tx)*Math.PI/6;snapReady=false}else if(Math.abs(tx)<.3)snapReady=true;
+const atHelm=ub.x<-4.55&&ub.x>-5.6&&Math.abs(ub.z)<1;helmO=atHelm;
+if(atHelm&&phys){if(Math.abs(tx)>.15){TR.helm=clamp(TR.helm+tx*dt*.9,-1,1);tIn.helm.value=Math.round(TR.helm*100)}}
+else{if(Math.abs(tx)>.6&&snapReady){ub.yaw-=Math.sign(tx)*Math.PI/6;snapReady=false}else if(Math.abs(tx)<.3)snapReady=true}
+if(Math.abs(ty)>.5)ub.h=clamp(ub.h-ty*dt*.8,-.3,1.2);
 if(Math.abs(mx)>.15||Math.abs(mz)>.15){ren.xr.getCamera().getWorldDirection(vF);vF.y=0;vF.normalize().applyAxisAngle(V(0,1,0),-boat.rotation.y);vR.crossVectors(vF,V(0,1,0));
 const sp=1.6*dt;ub.x+=(vF.x*-mz+vR.x*mx)*sp;ub.z+=(vF.z*-mz+vR.z*mx)*sp;ub.x=clamp(ub.x,-8.5,8.4);const lim=Math.max(.2,hb(ub.x)*.9);ub.z=clamp(ub.z,-lim,lim)}
 setVRPose()}
