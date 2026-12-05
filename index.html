@@ -131,7 +131,7 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 <div class="orow"><select id="o-pre" aria-label="Location"><option value="">Pick a place…</option><option value="annapolis">Annapolis, Chesapeake Bay</option><option value="hatteras">Gulf Stream off Hatteras</option><option value="bermuda">Off Bermuda</option><option value="argentina">South Atlantic off Argentina</option><option value="horn">Off Cape Horn</option><option value="drake">Drake Passage</option><option value="pacific">South Pacific off Chile</option><option value="canaries">Trade winds off the Canaries</option></select>
 <input id="o-lat" inputmode="decimal" placeholder="Lat" aria-label="Latitude"><input id="o-lon" inputmode="decimal" placeholder="Lon" aria-label="Longitude">
 <button type="button" id="o-go">Load live wind &amp; waves</button><button type="button" id="o-off">Back to set weather</button></div>
-<p id="o-msg" class="omsg">Uses current model wind and waves for that spot (the same global models PredictWind runs on). Works on the GitHub page.</p>
+<p id="o-msg" class="omsg">Uses current model wind and waves for that spot (the same global models PredictWind runs on), real charts on the plotter and real terrain on the horizon. Works on the GitHub page.</p>
 </div>
 <div class="xrbar">
 <button id="xrvr" class="xrb" type="button">Enter VR: on deck</button>
@@ -396,6 +396,28 @@ const px=(lon+180)/360*256*n,py=(1-Math.log(Math.tan(lat*DEG)+1/Math.cos(lat*DEG
 g.fillStyle='#aad3df';g.fillRect(-460,-460,920,920);
 for(const layer of ['osm','sea'])for(let tx=Math.floor((px-R)/256);tx<=Math.floor((px+R)/256);tx++)for(let ty=Math.floor((py-R)/256);ty<=Math.floor((py+R)/256);ty++){if(ty<0||ty>=n)continue;const wx=((tx%n)+n)%n;
 const url=layer==='osm'?`https://tile.openstreetmap.org/${z}/${wx}/${ty}.png`:`https://tiles.openseamap.org/seamark/${z}/${wx}/${ty}.png`;const t=tileImg(url);if(t.ok)g.drawImage(t.img,(tx*256-px)*sc,(ty*256-py)*sc,256*sc+.5,256*sc+.5)}}
+/* real terrain: free AWS terrarium elevation tiles, drawn on the horizon with true bearings and true elevation angles */
+const TER={z:10,tiles:new Map(),ok:false,mesh:null,at:[0,0]};
+const terrMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide});
+const merc=(lat,lon,z)=>{const n=2**z;return[(lon+180)/360*256*n,(1-Math.log(Math.tan(lat*DEG)+1/Math.cos(lat*DEG))/Math.PI)/2*256*n]};
+const unmerc=(px,py,z)=>{const n=256*2**z,lon=px/n*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*py/n)))/DEG;return[lat,lon]};
+async function loadTerrain(lat,lon){TER.ok=false;TER.tiles.clear();const[px,py]=merc(lat,lon,TER.z),cx=Math.floor(px/256),cy=Math.floor(py/256),jobs=[];
+for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const tx=cx+dx,ty=cy+dy;jobs.push(new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';
+im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(im,0,0);TER.tiles.set(tx+','+ty,g.getImageData(0,0,256,256).data)}catch(e){}res()};im.onerror=()=>res();
+im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TER.z}/${tx}/${ty}.png`}))}
+await Promise.all(jobs);TER.ok=TER.tiles.size>0;if(TER.ok)buildTerrain(true)}
+function elevAt(lat,lon){const[px,py]=merc(lat,lon,TER.z),tx=Math.floor(px/256),ty=Math.floor(py/256),d=TER.tiles.get(tx+','+ty);if(!d)return null;
+const ix=Math.min(255,Math.floor(px-tx*256)),iy=Math.min(255,Math.floor(py-ty*256)),i=(iy*256+ix)*4;return d[i]*256+d[i+1]+d[i+2]/256-32768}
+const RD=[250,450,700,1000,1400,2000,2800,3800,5000,6500,8500,11000,14000,18000,23000,29000,36000],NA=240,cLow=new THREE.Color('#b9a27a'),cHigh=new THREE.Color('#7a5c43'),cGreen=new THREE.Color('#6d7a4a'),tcol=new THREE.Color();
+const rmap=d=>55+135*(1-Math.exp(-d/9000));
+function buildTerrain(force){if(!LIVE||!TER.ok)return;const[lat,lon]=geoNow();if(!force&&Math.hypot(NAV.bx-TER.at[0],NAV.bz-TER.at[1])<150)return;TER.at=[NAV.bx,NAV.bz];
+const pos=[],col=[],idx=[],cl=Math.cos(lat*DEG);
+for(let a=0;a<NA;a++){const th=a/NA*Math.PI*2,cn=Math.cos(th),se=Math.sin(th);for(const d of RD){const la=lat+cn*d/111320,lo=lon+se*d/(111320*cl),e=elevAt(la,lo),r=rmap(d),k=r/d;
+const y=e==null||e<=0?-4:Math.max(.3,e*k*1.15);pos.push(cn*r,y,se*r);const h=e==null?0:clamp(e/1800,0,1);tcol.copy(cLow).lerp(LIVE&&Math.abs(LIVE.lat)>35?cGreen:cHigh,h);col.push(tcol.r,tcol.g,tcol.b)}}
+const NR=RD.length;for(let a=0;a<NA;a++){const a2=(a+1)%NA;for(let j=0;j<NR-1;j++){const p=a*NR+j,q=a2*NR+j;idx.push(p,q,p+1,q,q+1,p+1)}}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
+if(TER.mesh){TER.mesh.geometry.dispose();TER.mesh.geometry=g}else{TER.mesh=new THREE.Mesh(g,terrMat);scene.add(TER.mesh)}TER.mesh.visible=true;land.visible=false}
+function clearTerrain(){TER.ok=false;if(TER.mesh)TER.mesh.visible=false;land.visible=true}
 let MPP=6;const ZOOMS=[1.5,3,6,12,25,50,100,200,400];const zoomBy=d=>{const i=clamp(ZOOMS.indexOf(MPP)+d,0,ZOOMS.length-1);MPP=ZOOMS[i];drawPlot()};
 const depthAt=(x,z)=>18+6*Math.sin(x/400)+4*Math.cos(z/300);
 const ANC={down:false,x:0,z:0,rode:0};
@@ -535,9 +557,9 @@ const p=PRE[oSel.value],name=p&&+p[1]===lat&&+p[2]===lon?p[0]:`${lat.toFixed(2)}
 LIVE={name,lat,lon,tws:cw.wind_speed_10m,gust:cw.wind_gusts_10m??cw.wind_speed_10m,twd:cw.wind_direction_10m,hs:cm2.wave_height,tp:cm2.wave_period||7,wdir:cm2.wave_direction??cw.wind_direction_10m,time:cw.time};
 applyLive();oMsg.textContent=`Live at ${name}: wind ${LIVE.tws.toFixed(0)} kn from ${deg3(LIVE.twd)}, gusts ${LIVE.gust.toFixed(0)} · waves ${LIVE.hs.toFixed(1)} m every ${LIVE.tp.toFixed(0)} s from ${deg3(LIVE.wdir)} · model data from Open-Meteo, ${LIVE.time} UTC. Check it against PredictWind before you trust it.`}
 catch(e){LIVE=null;oMsg.textContent=`Couldn't load live data (${e.message}). This works on the GitHub page; the Claude page blocks outside data.`}});
-$('o-off').addEventListener('click',()=>{LIVE=null;oMsg.textContent='Back to the sail-set weather.';show(curKey)});
+$('o-off').addEventListener('click',()=>{LIVE=null;clearTerrain();oMsg.textContent='Back to the sail-set weather.';show(curKey)});
 function liveSea(){const h=LIVE.hs,l=clamp(LIVE.tp/7,.6,2.6);return{a:clamp(h/1.3,.15,4.5),l,s:clamp(1.2/Math.sqrt(l),.6,1.4),f:clamp((LIVE.tws-12)/25,0,1)*.9+(h>3?.2:0)}}
-function applyLive(){NAV.bx=NAV.bz=0;if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
+function applyLive(){NAV.bx=NAV.bz=0;TER.at=[1e9,1e9];loadTerrain(LIVE.lat,LIVE.lon);if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
 setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':C[curKey].env==='night'?'night':'day',liveSea());drawCard();windTick();buildRig()}
 
 const cap=$('cap'),btns=[...document.querySelectorAll('#sets button[data-k]')];
@@ -592,7 +614,7 @@ try{if(!await navigator.xr.isSessionSupported(type)){xrmsg.textContent=(mode==='
 const sess=await navigator.xr.requestSession(type,{requiredFeatures:['local-floor']});
 ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(sess);xrMode=mode;ctl.autoRotate=false;
 if(mode==='vr'){winchG.visible=true;baseRef=ren.xr.getReferenceSpace();ub.x=-5.1;ub.z=0;ub.yaw=-Math.PI/2;ub.h=0;boat.add(panel);panel.position.set(-1.1,D(-1.1)+2.0,0);panel.rotation.set(0,-Math.PI/2,0);panel.scale.setScalar(1);setVRPose()}
-else{saved={bg:scene.background,fog:scene.fog};scene.background=null;scene.fog=null;[sky,water,day,land,night].forEach(o=>o.visible=false);arG.add(boat);arG.scale.setScalar(.02);arG.position.set(0,.75,-.9);arG.visible=true;
+else{saved={bg:scene.background,fog:scene.fog};scene.background=null;scene.fog=null;[sky,water,day,land,night].forEach(o=>o.visible=false);if(TER.mesh)TER.mesh.visible=false;arG.add(boat);arG.scale.setScalar(.02);arG.position.set(0,.75,-.9);arG.visible=true;
 scene.add(panel);panel.position.set(0,1.5,-.95);panel.rotation.set(0,0,0);panel.scale.setScalar(.55)}
 panel.visible=vrLab;drawPanel();sess.addEventListener('end',endXR)}catch(e){xrmsg.textContent='Could not start: '+e.message+'. If you opened the Claude link, use the GitHub page instead.'}}
 let baseRef=null,snapReady=true,helmO=false;const abPrev=[false,false];const ub={x:-5.1,z:0,yaw:-Math.PI/2,h:0},vF=new THREE.Vector3(),vR=new THREE.Vector3(),qq=new THREE.Quaternion();
@@ -610,7 +632,7 @@ if(Math.abs(ty)>.5)ub.h=clamp(ub.h-ty*dt*.8,-.3,1.2);
 if(Math.abs(mx)>.15||Math.abs(mz)>.15){ren.xr.getCamera().getWorldDirection(vF);vF.y=0;vF.normalize().applyAxisAngle(V(0,1,0),-boat.rotation.y);vR.crossVectors(vF,V(0,1,0));
 const sp=1.6*dt;ub.x+=(vF.x*-mz+vR.x*mx)*sp;ub.z+=(vF.z*-mz+vR.z*mx)*sp;ub.x=clamp(ub.x,-8.5,8.4);const lim=Math.max(.2,hb(ub.x)*.9);ub.z=clamp(ub.z,-lim,lim)}
 setVRPose()}
-function endXR(){baseRef=null;winchG.visible=false;act[0]=act[1]=null;panel.visible=false;if(xrMode==='ar'){scene.background=saved.bg;scene.fog=saved.fog;scene.add(boat);arG.visible=false;[sky,water,land].forEach(o=>o.visible=true)}xrMode=null;
+function endXR(){baseRef=null;winchG.visible=false;act[0]=act[1]=null;panel.visible=false;if(xrMode==='ar'){scene.background=saved.bg;scene.fog=saved.fog;scene.add(boat);arG.visible=false;[sky,water].forEach(o=>o.visible=true);if(TER.ok&&LIVE){TER.mesh.visible=true}else land.visible=true}xrMode=null;
 const c=C[curKey];if(LIVE)setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':c.env==='night'?'night':'day',liveSea());else setEnv(c.env,c.sea)}
 bVR.addEventListener('click',()=>startXR('vr'));bAR.addEventListener('click',()=>startXR('ar'));
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)xrmsg.textContent='Headset ready. Labels show on screen only; in the headset use the panel.'}).catch(()=>{})}
@@ -657,7 +679,7 @@ if(!still)wave(et*(sea.s>1?1.15:1));
 heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));
 if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
 if(et-uiT>.25){uiT=et;const full=et-limT>1;if(full)limT=et;uiTick(full)}
-if(cardTWD!==NAV.twd)drawCard();
+if(cardTWD!==NAV.twd)drawCard();if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
 lev.rotation.z=-TR.thr*.7;cardG.rotation.y=-Math.PI/2+NAV.hdg*DEG;wheel.rotation.z=-TR.helm*2.6;rudder.rotation.y=TR.helm*.55;
 windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;anemo.rotation.y+=dt*W.aws*.35;
 luffing.forEach((m,j)=>{m.position.z=still?0:Math.sin(et*26+j*1.7)*.05});
