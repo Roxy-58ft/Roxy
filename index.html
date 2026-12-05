@@ -114,6 +114,7 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 <label>Mainsheet<input type="range" id="t-main" min="0" max="100"></label>
 <label>Mizzen sheet<input type="range" id="t-miz" min="0" max="100"></label>
 <label>Furl jib<input type="range" id="t-furl" min="0" max="100"></label>
+<label>Furl staysail<input type="range" id="t-sfurl" min="0" max="100" value="0"></label>
 <label>Jib lead (fwd · aft)<input type="range" id="t-lead" min="0" max="100" value="50"></label>
 <label>Throttle (astern · ahead)<input type="range" id="t-thr" min="-100" max="100" value="0"></label>
 <label>Helm (port · starboard)<input type="range" id="t-helm" min="-100" max="100" value="0"></label>
@@ -336,14 +337,14 @@ const r=app(W.tws,W.twa,NAV.bs);W.aws=r.aws;W.awa=r.awa;W.irons=W.twa<38}
 /* sails */
 const ROLE={blade:'jib',genoa:'jib',code0:'jib',asym:'jib',stay:'stay',spare:'stay',main:'main',tri:'main',mizzen:'miz',mzstay:'miz'};
 const FURLS=['blade','genoa','code0'],LEADS=['blade','genoa'];
-const TR={jib:.3,stay:.3,main:.3,miz:.3,furl:0,reef:0,thr:0,lead:.5,helm:0,down:false};let SA=[],DRIVE=1;const luffing=[],TT=[];
+const TR={jib:.3,stay:.3,main:.3,miz:.3,furl:0,sfurl:0,reef:0,thr:0,lead:.5,helm:0,down:false};let SA=[],DRIVE=1;const luffing=[],TT=[];
 const ttGeo=new THREE.PlaneGeometry(.5,.07).translate(.25,0,0),ttR=new THREE.MeshBasicMaterial({color:'#ff3b30',side:THREE.DoubleSide}),ttG=new THREE.MeshBasicMaterial({color:'#2ecc71',side:THREE.DoubleSide});
 function sail(k,col){
 const d=S[k],role=ROLE[k],e=TR[role],eo=EOf(W.awa),sd=W.side,H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);
 if(k==='main'&&TR.reef){const f=[1,.78,.58][TR.reef],g=[1,.96,.9][TR.reef];const H0=H.clone();H.copy(T).lerp(H0,f);Cl.sub(T).multiplyScalar(g).add(T);Cl.y+=[0,.35,.7][TR.reef]}
 const ang=Math.min(d.sh[0]+d.sh[1]*e,d.boom?85:100);const v=Cl.clone().sub(T);v.applyAxisAngle(V(0,1,0),ang*DEG*sd);Cl.copy(T).add(v);
 if(d.boom)line(T,Cl,rig,boomMat);
-if(FURLS.includes(k)&&TR.furl>0){if(TR.furl>.97)return;const lu=H.clone().sub(T).normalize(),pr=T.clone().add(lu.clone().multiplyScalar(Cl.clone().sub(T).dot(lu)));Cl.lerp(pr,TR.furl*.95)}
+{const fu=FURLS.includes(k)?TR.furl:(k==='stay'||k==='spare')?TR.sfurl:0;if(fu>0){if(fu>.97)return;const lu=H.clone().sub(T).normalize(),pr=T.clone().add(lu.clone().multiplyScalar(Cl.clone().sub(T).dot(lu)));Cl.lerp(pr,fu*.95)}}
 let kf=e>eo?Math.max(.05,1-(e-eo)*2.2):1+(eo-e)*.35,dr=clamp(e<eo?1-(eo-e)*.9:1-(e-eo)*1.6,0,1),lf=e>eo+.22,st=e<eo-.14;
 if(LEADS.includes(k)){const p=TR.lead,ps=clamp(.2+W.tws/40,0,1);kf*=1.1-.25*p;dr*=1-.6*Math.abs(p-ps);
 const lx=LEAD[0]+(LEAD[1]-LEAD[0])*p,car=V(lx,D(lx)+.13,hb(lx)*.86*sd);line(Cl,car,rig,sheetMat);box(.18,.07,.1,car.x,car.y+.03,car.z,steel,rig)}
@@ -463,10 +464,10 @@ const cup=new THREE.Mesh(new THREE.SphereGeometry(.06,10,8,0,Math.PI*2,0,Math.PI
 /* cockpit controls */
 const winchMat=new THREE.MeshStandardMaterial({color:'#c9ccd0',metalness:.7,roughness:.3});
 const winchG=new THREE.Group();winchG.visible=false;boat.add(winchG);
-[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Furler',-2.2,.85],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-2.12,1.55],['zout','Chart −',-2.12,.35]].forEach(([role,txt,x,z])=>{
+[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Jib furler',-2.2,.85],['sfurl','Staysail furler',-2.2,-.85],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-2.12,1.55],['zout','Chart −',-2.12,.35]].forEach(([role,txt,x,z])=>{
 const g=new THREE.Group();g.position.set(role==='zin'||role==='zout'?x+.03:x,role==='reef'||role==='douse'?D(x)+1.3:role==='zin'||role==='zout'?D(-2)+1.12:D(x)+.32,z);const mat=winchMat.clone();
 g.add(new THREE.Mesh(role==='reef'||role==='douse'||role==='lead'||role==='zin'||role==='zout'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
-const lb=mkLabel(txt);lb.position.y=.3;g.add(lb);const col=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),new THREE.MeshBasicMaterial({visible:false}));col.userData={role,mat};g.add(col);CTL.push(col);winchG.add(g)});
+const lb=mkLabel(txt);lb.position.y=.3;g.add(lb);const col=new THREE.Mesh(new THREE.SphereGeometry(role==='furl'||role==='sfurl'?.34:.28,10,8),new THREE.MeshBasicMaterial({visible:false}));col.userData={role,mat};g.add(col);CTL.push(col);winchG.add(g)});
 
 /* environment */
 const ENV={
@@ -489,10 +490,10 @@ const windI=$('wind'),windO=$('windv'),heelO=$('heel'),limO=$('limits'),over=$('
 function heelTick(){if(!phys){heelT=0;return}const t=eq(W.tws,NAV.bs),ko=t>57;heelT=ko?100:t}
 function updLimits(){if(!phys)return;let reef=null,kd=null;for(let V=0;V<=90;V++){const t=eq(V,bsEst(V));if(reef===null&&t>=22)reef=V;if(kd===null&&t>57){kd=V;break}}
 limO.textContent=`${Math.round(AREA)} m² (${Math.round(AREA*10.764).toLocaleString()} sq ft) up as trimmed · at this wind angle reef by about ${reef??'90+'} kn, knockdown about ${kd??'90+'} kn. Rough model: 24,052 kg, righting curve for a heavy centerboard ketch.`}
-const tIn={jib:$('t-jib'),stay:$('t-stay'),main:$('t-main'),miz:$('t-miz'),furl:$('t-furl'),thr:$('t-thr'),lead:$('t-lead'),helm:$('t-helm')},rBtns=[...document.querySelectorAll('.reefs button')],driveO=$('drive');
+const tIn={jib:$('t-jib'),stay:$('t-stay'),main:$('t-main'),miz:$('t-miz'),furl:$('t-furl'),sfurl:$('t-sfurl'),thr:$('t-thr'),lead:$('t-lead'),helm:$('t-helm')},rBtns=[...document.querySelectorAll('.reefs button')],driveO=$('drive');
 function syncUI(){const c=C[curKey],roles=new Set(c.sails.map(q=>ROLE[q])),off=!phys;
 ['jib','stay','main','miz'].forEach(r=>{tIn[r].value=Math.round(TR[r]*100);tIn[r].disabled=off||!roles.has(r)});
-tIn.furl.value=Math.round(TR.furl*100);tIn.thr.value=Math.round(TR.thr*100);tIn.helm.value=Math.round(TR.helm*100);tIn.lead.value=Math.round(TR.lead*100);
+tIn.furl.value=Math.round(TR.furl*100);tIn.sfurl.value=Math.round(TR.sfurl*100);tIn.sfurl.disabled=off||!c.sails.some(q=>q==='stay'||q==='spare');tIn.thr.value=Math.round(TR.thr*100);tIn.helm.value=Math.round(TR.helm*100);tIn.lead.value=Math.round(TR.lead*100);
 tIn.furl.disabled=off||!c.sails.some(q=>FURLS.includes(q));tIn.lead.disabled=off||!c.sails.some(q=>LEADS.includes(q));tIn.helm.disabled=tIn.thr.disabled=off;
 rBtns.forEach(b=>{b.disabled=off||!c.sails.includes('main');b.setAttribute('aria-pressed',+b.dataset.r===TR.reef)})}
 Object.entries(tIn).forEach(([r,el])=>el.addEventListener('input',()=>{TR[r]=el.value/100;if(r==='thr'||r==='helm')return;buildRig()}));
@@ -535,7 +536,7 @@ windI.disabled=!phys;
 if(LIVE){NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':c.env==='night'?'night':'day',liveSea())}
 else{NAV.twd=0;NAV.wdir=0;windI.value=c.wind;setEnv(c.env,c.sea)}
 if(ANC.down)weighAnchor();NAV.hdg=wrap(NAV.twd+c.twa+360);NAV.bs=phys?Math.min(9.2,c.wind*spf(c.twa)*.9):0;TRACK.length=0;
-windTick();const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,furl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}
+windTick();const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,furl:0,sfurl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}
 drawCard();const cols=buildRig();heelTick();heelN=heelT>90?0:heelT;
 btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
 cap.innerHTML='<h2></h2><p class="wx"></p><p class="note"></p><ul></ul>';cap.querySelector('.wx').textContent=LIVE?`Live: ${LIVE.name}`:c.wx;
@@ -553,14 +554,14 @@ const pc=document.createElement('canvas');pc.width=1024;pc.height=448;const ptx=
 const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.525),new THREE.MeshBasicMaterial({map:ptx,transparent:true,fog:false,depthTest:false}));panel.renderOrder=10;panel.visible=false;scene.add(panel);
 function drawPanel(){if(!panel.visible)return;const g=pc.getContext('2d');g.clearRect(0,0,1024,448);g.fillStyle='rgba(10,22,34,.9)';g.fillRect(0,0,1024,448);
 g.fillStyle='#ffffff';g.font='600 60px Barlow, sans-serif';g.textAlign='left';g.fillText('Roxy · '+C[curKey].n,40,85);
-g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent,40,200);
+g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent+`   ·   Jib furl ${Math.round(TR.furl*100)}%  Stays'l ${Math.round(TR.sfurl*100)}%`,40,200);
 g.fillStyle='#b9c7d3';g.font='25px Barlow, sans-serif';
 ['Winch / lead / furler: Trigger = in   Grip = out','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Sticks: walk / turn   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − buttons beside the plotter'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
 
 /* controllers */
 const order=['work','genoa','reach','down','storm','night'];
 const rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4(),ctrs=[],act=[null,null];let dirty=false,lastB=0;
-const UP=new Set(['furl','thr','helm','anchor']);
+const UP=new Set(['furl','sfurl','thr','helm','anchor']);
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-3)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45})));
 ctr.addEventListener('selectstart',()=>{const h=ctr.userData.hit;if(!h){show(order[(order.indexOf(curKey)+1)%order.length]);return}
 if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='douse'){setDown(!TR.down);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
@@ -570,7 +571,7 @@ ctr.addEventListener('squeezeend',()=>{act[i]=null});scene.add(ctr);ctrs.push(ct
 function vrHands(dt,et){for(const ctr of ctrs){tmpM.identity().extractRotation(ctr.matrixWorld);rc.ray.origin.setFromMatrixPosition(ctr.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
 const h=rc.intersectObjects(CTL,false)[0];ctr.userData.hit=h&&h.distance<3?h.object.userData.role:null}
 CTL.forEach(c=>c.userData.mat.emissive&&c.userData.mat.emissive.set(ctrs.some(t=>t.userData.hit===c.userData.role)?'#2f6fb0':'#000000'));
-act.forEach(a=>{if(a&&a.role==='anchor'){if(ANC.down){ANC.rode=clamp(ANC.rode+a.dir*2*dt,0,160);if(ANC.rode<depthAt(ANC.x,ANC.z)*.95)weighAnchor()}return}if(!a||!phys)return;const r=a.role,rate=r==='furl'?.3:r==='thr'?.5:r==='helm'?.7:r==='lead'?.25:.18,lo=(r==='thr'||r==='helm')?-1:0;
+act.forEach(a=>{if(a&&a.role==='anchor'){if(ANC.down){ANC.rode=clamp(ANC.rode+a.dir*2*dt,0,160);if(ANC.rode<depthAt(ANC.x,ANC.z)*.95)weighAnchor()}return}if(!a||!phys)return;const r=a.role,rate=r==='furl'||r==='sfurl'?.3:r==='thr'?.5:r==='helm'?.7:r==='lead'?.25:.18,lo=(r==='thr'||r==='helm')?-1:0;
 TR[r]=clamp(TR[r]+a.dir*rate*dt,lo,1);if(r==='thr'||r==='helm'){if(Math.abs(TR[r])<.03&&a.dir*TR[r]<=0)TR[r]=0;tIn[r].value=Math.round(TR[r]*100);return}dirty=true});
 if(dirty&&et-lastB>.12){buildRig();dirty=false;lastB=et}}
 const xrmsg=$('xrmsg'),bVR=$('xrvr'),bAR=$('xrar');let saved=null;
