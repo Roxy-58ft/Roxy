@@ -388,13 +388,21 @@ cells.forEach(([l,v,u],i)=>{const x=i*w;g.fillStyle='#16202b';g.fillRect(x+8,8,w
 g.fillStyle=(l==='HEEL'&&h>=29)||ko||(l==='AWA'&&W.irons)?'#ff6b5a':'#ffffff';g.font='600 78px Barlow, sans-serif';g.fillText(v,x+w/2,160);g.fillStyle='#7fb2d9';g.font='28px Barlow, sans-serif';g.fillText(u,x+w/2,222)});itx.needsUpdate=true}
 const pcv=document.createElement('canvas');pcv.width=640;pcv.height=480;const ptx2=new THREE.CanvasTexture(pcv);ptx2.colorSpace=THREE.SRGBColorSpace;
 const isl=[[[2600,-1800],[3300,-1200],[3000,-300],[2100,-600],[1900,-1400]],[[-1200,2400],[-400,3200],[-900,4100],[-1900,3600]],[[4200,1800],[5200,2300],[5100,3300],[4300,3100]],[[-3600,-2600],[-2700,-2100],[-3000,-1200],[-3900,-1500]]];
+/* real charts: OpenStreetMap + OpenSeaMap tiles around the live position */
+const TILES=new Map();const tileImg=(url)=>{let t=TILES.get(url);if(t)return t;t={img:new Image(),ok:false};t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;drawPlot()};t.img.onerror=()=>{t.bad=true};t.img.src=url;TILES.set(url,t);if(TILES.size>400){const k=TILES.keys().next().value;TILES.delete(k)}return t};
+const geoNow=()=>{const lat=LIVE.lat+NAV.bx/111320,lon=LIVE.lon+NAV.bz/(111320*Math.cos(LIVE.lat*DEG));return[lat,lon]};
+function drawTiles(g){const[lat,lon]=geoNow(),c=Math.cos(lat*DEG),z=clamp(Math.round(Math.log2(156543.03*c/MPP)),2,17),n=2**z,mpp=156543.03*c/n,sc=mpp/MPP;
+const px=(lon+180)/360*256*n,py=(1-Math.log(Math.tan(lat*DEG)+1/Math.cos(lat*DEG))/Math.PI)/2*256*n,R=420/sc;
+g.fillStyle='#aad3df';g.fillRect(-460,-460,920,920);
+for(const layer of ['osm','sea'])for(let tx=Math.floor((px-R)/256);tx<=Math.floor((px+R)/256);tx++)for(let ty=Math.floor((py-R)/256);ty<=Math.floor((py+R)/256);ty++){if(ty<0||ty>=n)continue;const wx=((tx%n)+n)%n;
+const url=layer==='osm'?`https://tile.openstreetmap.org/${z}/${wx}/${ty}.png`:`https://tiles.openseamap.org/seamark/${z}/${wx}/${ty}.png`;const t=tileImg(url);if(t.ok)g.drawImage(t.img,(tx*256-px)*sc,(ty*256-py)*sc,256*sc+.5,256*sc+.5)}}
 let MPP=6;const ZOOMS=[1.5,3,6,12,25,50,100,200,400];const zoomBy=d=>{const i=clamp(ZOOMS.indexOf(MPP)+d,0,ZOOMS.length-1);MPP=ZOOMS[i];drawPlot()};
 const depthAt=(x,z)=>18+6*Math.sin(x/400)+4*Math.cos(z/300);
 const ANC={down:false,x:0,z:0,rode:0};
 function drawPlot(){const g=pcv.getContext('2d'),aw=W.awa;g.save();g.fillStyle='#bfe0f2';g.fillRect(0,0,640,400);
 g.translate(320,240);g.rotate(-NAV.hdg*DEG);const P=(x,z)=>[(z-NAV.bz)/MPP,-(x-NAV.bx)/MPP];
-g.strokeStyle='#8cc4e2';g.lineWidth=1.5;for(let r=1200;r<9000;r+=1100){g.beginPath();const[cx,cy]=P(800,600);g.ellipse(cx,cy,r/MPP,r*.7/MPP,.3,0,Math.PI*2);g.stroke()}
-isl.forEach(pl=>{g.beginPath();pl.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.closePath();g.fillStyle='#f2deae';g.fill();g.strokeStyle='#a68a55';g.stroke()});
+if(LIVE){drawTiles(g)}else{g.strokeStyle='#8cc4e2';g.lineWidth=1.5;for(let r=1200;r<9000;r+=1100){g.beginPath();const[cx,cy]=P(800,600);g.ellipse(cx,cy,r/MPP,r*.7/MPP,.3,0,Math.PI*2);g.stroke()}
+isl.forEach(pl=>{g.beginPath();pl.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.closePath();g.fillStyle='#f2deae';g.fill();g.strokeStyle='#a68a55';g.stroke()});}
 if(TRACK.length>1){g.strokeStyle='#c0392b';g.setLineDash([6,6]);g.lineWidth=3;g.beginPath();TRACK.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke();g.setLineDash([])}
 if(ANC.down){const[a,b]=P(ANC.x,ANC.z),sw=Math.sqrt(Math.max(0,ANC.rode**2-depthAt(ANC.x,ANC.z)**2))/MPP;g.strokeStyle='#7a2b22';g.setLineDash([4,5]);g.lineWidth=2;g.beginPath();g.arc(a,b,Math.max(4,sw),0,Math.PI*2);g.stroke();g.setLineDash([]);
 g.save();g.translate(a,b);g.rotate(NAV.hdg*DEG);g.strokeStyle='#7a2b22';g.lineWidth=3;g.beginPath();g.moveTo(0,-10);g.lineTo(0,9);g.moveTo(-8,3);g.quadraticCurveTo(0,14,8,3);g.moveTo(-5,-6);g.lineTo(5,-6);g.stroke();g.restore()}
@@ -408,7 +416,7 @@ g.fillStyle='#fff';g.font='600 18px Barlow, sans-serif';g.textAlign='center';g.f
 const dep=depthAt(NAV.bx,NAV.bz);
 g.fillStyle='#10151b';g.fillRect(0,400,640,80);const cells=[['SOG',NAV.bs.toFixed(1)+' kn'],['COG',deg3(NAV.hdg)],['TWD',deg3(NAV.twd)],['TWA',Math.round(W.twa)+'° '+ps()],['AWS',W.aws.toFixed(0)+' kn'],['DEPTH',dep.toFixed(0)+' m']];
 g.textAlign='center';cells.forEach(([l,v],i)=>{const x=i*640/6+640/12;g.fillStyle='#7fb2d9';g.font='600 18px Barlow, sans-serif';g.fillText(l,x,425);g.fillStyle='#fff';g.font='600 26px Barlow, sans-serif';g.fillText(v,x,460)});
-g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,8,250,30);g.fillStyle='#fff';g.font='16px Barlow, sans-serif';g.textAlign='left';g.fillText(LIVE?LIVE.name+' · live wind':'Sample chart · not for navigation',14,28);
+g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,8,LIVE?360:250,30);g.fillStyle='#fff';g.font='16px Barlow, sans-serif';g.textAlign='left';g.fillText(LIVE?'Not for navigation · © OpenStreetMap, OpenSeaMap':'Sample chart · not for navigation',14,28);
 const rng=320*MPP/1852;g.fillStyle='rgba(16,21,27,.75)';g.fillRect(8,360,230,32);g.fillStyle='#fff';g.font='600 17px Barlow, sans-serif';g.fillText(`Range ${rng<1?rng.toFixed(2):rng.toFixed(1)} nm  ·  zoom ${ZOOMS.indexOf(MPP)+1}/${ZOOMS.length}`,14,382);
 if(ANC.down){g.fillStyle='rgba(122,43,34,.9)';g.fillRect(400,8,232,30);g.fillStyle='#fff';g.fillText(`Anchored · ${Math.round(ANC.rode)} m rode`,410,28)}ptx2.needsUpdate=true}
 const mcv=document.createElement('canvas');mcv.width=320;mcv.height=96;const mtx=new THREE.CanvasTexture(mcv);mtx.colorSpace=THREE.SRGBColorSpace;
@@ -529,7 +537,7 @@ applyLive();oMsg.textContent=`Live at ${name}: wind ${LIVE.tws.toFixed(0)} kn fr
 catch(e){LIVE=null;oMsg.textContent=`Couldn't load live data (${e.message}). This works on the GitHub page; the Claude page blocks outside data.`}});
 $('o-off').addEventListener('click',()=>{LIVE=null;oMsg.textContent='Back to the sail-set weather.';show(curKey)});
 function liveSea(){const h=LIVE.hs,l=clamp(LIVE.tp/7,.6,2.6);return{a:clamp(h/1.3,.15,4.5),l,s:clamp(1.2/Math.sqrt(l),.6,1.4),f:clamp((LIVE.tws-12)/25,0,1)*.9+(h>3?.2:0)}}
-function applyLive(){NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
+function applyLive(){NAV.bx=NAV.bz=0;if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
 setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':C[curKey].env==='night'?'night':'day',liveSea());drawCard();windTick();buildRig()}
 
 const cap=$('cap'),btns=[...document.querySelectorAll('#sets button[data-k]')];
