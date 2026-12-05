@@ -471,7 +471,8 @@ panel.position.set(0,1.5,-.95);panel.rotation.set(0,0,0);panel.scale.setScalar(.
 panel.visible=true;drawPanel();sess.addEventListener('end',endXR)}catch(e){xrmsg.textContent='Could not start: '+e.message+'. If you opened the Claude link, try the file from Drive or email instead.'}}
 let baseRef=null,snapReady=true;const abPrev=[false,false];const ub={x:-3.5,z:0,yaw:-Math.PI/2},qY=new THREE.Quaternion(),vF=new THREE.Vector3(),vR=new THREE.Vector3();
 const inCockpit=(x,z)=>x>-5.35&&x<-2.2&&Math.abs(z)<1.4;
-function setVRPose(){if(!baseRef)return;const h=boat.rotation.x,dy=D(ub.x)+(inCockpit(ub.x,ub.z)?-.15:.02),
+const standY=(x,z)=>inCockpit(x,z)?D(x)-.15:(x>-2&&x<3.2&&Math.abs(z)<1.55)?D(.6)+.68:(x>-8.4&&x<-5.8&&Math.abs(z)<1.65)?D(-7.1)+.575:D(x)+.02;
+function setVRPose(){if(!baseRef)return;const h=boat.rotation.x,dy=standY(ub.x,ub.z),
 P=V(ub.x,dy*Math.cos(h)-ub.z*Math.sin(h),dy*Math.sin(h)+ub.z*Math.cos(h)),qi=qY.setFromAxisAngle(V(0,1,0),ub.yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
 ren.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})))}
 function vrMove(dt){const sess=ren.xr.getSession();if(!sess)return;let mx=0,mz=0,tx=0;
