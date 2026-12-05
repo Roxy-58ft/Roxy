@@ -336,7 +336,7 @@ const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.45),new THREE.MeshBasicM
 function drawPanel(){const g=pc.getContext('2d');g.clearRect(0,0,1024,384);g.fillStyle='rgba(10,22,34,.9)';g.fillRect(0,0,1024,384);
 g.fillStyle='#ffffff';g.font='600 70px Barlow, sans-serif';g.fillText('Roxy · '+C[curKey].n,40,95);
 g.font='40px Barlow, sans-serif';g.fillText(windO.textContent+' true wind',40,175);g.fillText(heelO.textContent,40,235);
-g.fillStyle='#b9c7d3';g.font='34px Barlow, sans-serif';g.fillText('Trigger: next sail set    Grip: wind +5 kn',40,330);ptx.needsUpdate=true}
+g.fillStyle='#b9c7d3';g.font='30px Barlow, sans-serif';g.fillText('Trigger: next sail set    Grip: wind +5 kn',40,305);g.fillText('Left stick: walk the deck    Right stick: turn',40,350);ptx.needsUpdate=true}
 const order=['work','genoa','reach','down','storm','night'];
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.addEventListener('select',()=>show(order[(order.indexOf(curKey)+1)%order.length]));ctr.addEventListener('squeeze',()=>{windI.value=(+windI.value+5)%65;updWind();drawPanel()});scene.add(ctr)});
 const xrmsg=document.getElementById('xrmsg'),bVR=document.getElementById('xrvr'),bAR=document.getElementById('xrar');let saved=null;
@@ -345,20 +345,30 @@ if(!navigator.xr){xrmsg.textContent='No headset found. Open this page in the Met
 try{if(!await navigator.xr.isSessionSupported(type)){xrmsg.textContent=(mode==='vr'?'VR':'Mixed reality')+' is not available here. Open this file in the Meta Quest Browser.';return}
 const sess=await navigator.xr.requestSession(type,{requiredFeatures:['local-floor']});
 ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(sess);xrMode=mode;ctl.autoRotate=false;
-if(mode==='vr'){const P=V(-3.5,D(-3.5)-.15,0),qi=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),-Math.PI/2).invert(),o=P.clone().negate().applyQuaternion(qi);
-ren.xr.setReferenceSpace(ren.xr.getReferenceSpace().getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})));
+if(mode==='vr'){baseRef=ren.xr.getReferenceSpace();ub.x=-3.5;ub.z=0;ub.yaw=-Math.PI/2;setVRPose();const P=V(-3.5,D(-3.5)-.15,0);
 panel.position.set(P.x+2.4,P.y+1.7,0);panel.rotation.set(0,-Math.PI/2,0);panel.scale.setScalar(1)}
 else{saved={bg:scene.background,fog:scene.fog};scene.background=null;scene.fog=null;[sky,water,day,land,night].forEach(o=>o.visible=false);arG.add(boat);arG.scale.setScalar(.02);arG.position.set(0,.75,-.9);arG.visible=true;
 panel.position.set(0,1.5,-.95);panel.rotation.set(0,0,0);panel.scale.setScalar(.55)}
 panel.visible=true;drawPanel();sess.addEventListener('end',endXR)}catch(e){xrmsg.textContent='Could not start: '+e.message+'. If you opened the Claude link, try the file from Drive or email instead.'}}
-function endXR(){panel.visible=false;if(xrMode==='ar'){scene.background=saved.bg;scene.fog=saved.fog;scene.add(boat);arG.visible=false;[sky,water,land].forEach(o=>o.visible=true)}xrMode=null;setEnv(C[curKey])}
+let baseRef=null,snapReady=true;const ub={x:-3.5,z:0,yaw:-Math.PI/2},qY=new THREE.Quaternion(),vF=new THREE.Vector3(),vR=new THREE.Vector3();
+const inCockpit=(x,z)=>x>-4.8&&x<-2.2&&Math.abs(z)<1.4;
+function setVRPose(){if(!baseRef)return;const h=boat.rotation.x,dy=D(ub.x)+(inCockpit(ub.x,ub.z)?-.15:.02),
+P=V(ub.x,dy*Math.cos(h)-ub.z*Math.sin(h),dy*Math.sin(h)+ub.z*Math.cos(h)),qi=qY.setFromAxisAngle(V(0,1,0),ub.yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
+ren.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})))}
+function vrMove(dt){const sess=ren.xr.getSession();if(!sess)return;let mx=0,mz=0,tx=0;
+for(const src of sess.inputSources){const g=src.gamepad;if(!g||g.axes.length<4)continue;if(src.handedness==='left'){mx=g.axes[2];mz=g.axes[3]}else if(src.handedness==='right')tx=g.axes[2]}
+if(Math.abs(tx)>.6&&snapReady){ub.yaw-=Math.sign(tx)*Math.PI/6;snapReady=false}else if(Math.abs(tx)<.3)snapReady=true;
+if(Math.abs(mx)>.15||Math.abs(mz)>.15){ren.xr.getCamera().getWorldDirection(vF);vF.y=0;vF.normalize();vR.crossVectors(vF,V(0,1,0));
+const sp=1.6*dt;ub.x+=(vF.x*-mz+vR.x*mx)*sp;ub.z+=(vF.z*-mz+vR.z*mx)*sp;ub.x=Math.min(8.4,Math.max(-8.5,ub.x));const lim=Math.max(.2,hb(ub.x)*.9);ub.z=Math.min(lim,Math.max(-lim,ub.z))}
+setVRPose()}
+function endXR(){baseRef=null;panel.visible=false;if(xrMode==='ar'){scene.background=saved.bg;scene.fog=saved.fog;scene.add(boat);arG.visible=false;[sky,water,land].forEach(o=>o.visible=true)}xrMode=null;setEnv(C[curKey])}
 bVR.addEventListener('click',()=>startXR('vr'));bAR.addEventListener('click',()=>startXR('ar'));
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)xrmsg.textContent='Headset ready. Labels show on screen only; in the headset use the panel.'}).catch(()=>{})}
 const start=location.hash.slice(1);show(C[start]?start:'work');
 const size=()=>{const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);lr.setSize(w,h);cam.aspect=w/h;cam.fov=w<520?58:42;cam.updateProjectionMatrix()};
 const ro=new ResizeObserver(size);ro.observe(stage);size();
 const clk=new THREE.Clock();
-ren.setAnimationLoop(()=>{const dt=Math.min(.05,clk.getDelta()),et=clk.elapsedTime;if(!still)wave(et*(sea.s>1?1.15:1));heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));boat.rotation.x=(heelN+(still||heelT>90||ren.xr.isPresenting?0:sea.a*1.6*Math.sin(et*.9)))*Math.PI/180;ctl.update();ren.render(scene,cam);lr.render(scene,cam)});
+ren.setAnimationLoop(()=>{const dt=Math.min(.05,clk.getDelta()),et=clk.elapsedTime;if(!still)wave(et*(sea.s>1?1.15:1));heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));if(xrMode==='vr')vrMove(dt);boat.rotation.x=(heelN+(still||heelT>90||ren.xr.isPresenting?0:sea.a*1.6*Math.sin(et*.9)))*Math.PI/180;ctl.update();ren.render(scene,cam);lr.render(scene,cam)});
 }
 </script>
 </body>
