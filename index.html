@@ -464,7 +464,7 @@ const cup=new THREE.Mesh(new THREE.SphereGeometry(.06,10,8,0,Math.PI*2,0,Math.PI
 /* cockpit controls */
 const winchMat=new THREE.MeshStandardMaterial({color:'#c9ccd0',metalness:.7,roughness:.3});
 const winchG=new THREE.Group();winchG.visible=false;boat.add(winchG);
-[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Jib furler',-2.2,.85],['sfurl','Staysail furler',-2.2,-.85],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-2.12,1.55],['zout','Chart −',-2.12,.35]].forEach(([role,txt,x,z])=>{
+[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['furl','Jib furler',-3.9,1.5],['sfurl','Staysail furler',-3.9,-1.5],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-2.12,1.55],['zout','Chart −',-2.12,.35]].forEach(([role,txt,x,z])=>{
 const g=new THREE.Group();g.position.set(role==='zin'||role==='zout'?x+.03:x,role==='reef'||role==='douse'?D(x)+1.3:role==='zin'||role==='zout'?D(-2)+1.12:D(x)+.32,z);const mat=winchMat.clone();
 g.add(new THREE.Mesh(role==='reef'||role==='douse'||role==='lead'||role==='zin'||role==='zout'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
 const lb=mkLabel(txt);lb.position.y=.3;g.add(lb);const col=new THREE.Mesh(new THREE.SphereGeometry(role==='furl'||role==='sfurl'?.34:.28,10,8),new THREE.MeshBasicMaterial({visible:false}));col.userData={role,mat};g.add(col);CTL.push(col);winchG.add(g)});
