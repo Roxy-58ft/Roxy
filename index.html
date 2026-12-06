@@ -520,6 +520,19 @@ pod.add(new THREE.Mesh(new THREE.BoxGeometry(.86,.66,.06),blk));const scr=new TH
 const brk=new THREE.Mesh(new THREE.BoxGeometry(.08,.2,.08),ss);brk.position.set(-1.72,roofY+.1,.95);boat.add(brk);const ft=new THREE.Mesh(new THREE.BoxGeometry(.3,.03,.3),ss);ft.position.set(-1.72,roofY+.015,.95);boat.add(ft)}
 /* windex with red reference tabs, and anemometer */
 const vaneM=new THREE.MeshStandardMaterial({color:'#e6e2d8',metalness:.3,roughness:.5}),vaneR=new THREE.MeshStandardMaterial({color:'#d8402a',roughness:.5}),vaneB=new THREE.MeshStandardMaterial({color:'#15181c',roughness:.5});
+/* floating translucent wind arrows above the helm: white = apparent, amber = true; arrows point to where the wind is coming FROM (like the Windex) */
+const fw=new THREE.Group();fw.position.set(.55,1.62,0);binn.add(fw);
+const fwArrow=(col,op,r,len)=>{const g=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,fog:false,toneMapped:false});
+const sh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,10),m);sh.rotation.z=Math.PI/2;sh.position.x=-len*.12;g.add(sh);
+const hd=new THREE.Mesh(new THREE.ConeGeometry(r*3.2,len*.32,14),m);hd.rotation.z=-Math.PI/2;hd.position.x=len*.5;g.add(hd);fw.add(g);return g};
+const fwT=fwArrow('#ffb347',.6,.016,.48),fwA=fwArrow('#ffffff',.78,.024,.58);fwT.position.y=-.035;
+{const ring=new THREE.Mesh(new THREE.RingGeometry(.33,.345,48),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false,fog:false,toneMapped:false}));ring.rotation.x=-Math.PI/2;fw.add(ring);
+const bow=new THREE.Mesh(new THREE.ConeGeometry(.025,.06,8),new THREE.MeshBasicMaterial({color:'#7fd0ff',transparent:true,opacity:.6,depthWrite:false,fog:false,toneMapped:false}));bow.rotation.z=-Math.PI/2;bow.position.x=.37;fw.add(bow)}
+const fwCv=document.createElement('canvas');fwCv.width=512;fwCv.height=112;const fwTx=new THREE.CanvasTexture(fwCv);
+const fwLab=new THREE.Sprite(new THREE.SpriteMaterial({map:fwTx,transparent:true,depthWrite:false,fog:false,toneMapped:false}));fwLab.scale.set(.5,.11,1);fwLab.position.y=.17;fw.add(fwLab);let fwT0=-1;
+function drawFW(){const g=fwCv.getContext('2d');g.clearRect(0,0,512,112);g.fillStyle='rgba(10,22,34,.62)';g.fillRect(0,0,512,112);g.textAlign='center';g.font='600 40px Barlow, sans-serif';g.fillStyle='#fff';
+g.fillText(`App ${Math.round(W.awa)}° ${W.side>0?'P':'S'} · ${W.aws.toFixed(0)} kn`,256,46);g.fillStyle='#ffc070';g.font='600 34px Barlow, sans-serif';g.fillText(`True ${Math.round(W.twa)}° · ${W.tws.toFixed(0)} kn`,256,92);fwTx.needsUpdate=true}
+fw.traverse(o=>{if(o.isMesh||o.isSprite)o.renderOrder=999});
 const mtop=D(.2)+24.2,windex=new THREE.Group();windex.position.set(.2,mtop+.4,0);boat.add(windex);
 {const sh=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,1.1,8),vaneB);sh.rotation.z=Math.PI/2;windex.add(sh);
 const tip=new THREE.Mesh(new THREE.ConeGeometry(.06,.28,10),vaneM);tip.rotation.z=-Math.PI/2;tip.position.x=.66;windex.add(tip);
@@ -756,7 +769,7 @@ if(phys)cbTick(dt,et);if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
 if(et-uiT>.25){uiT=et;const full=et-limT>1;if(full){limT=et;drawRoute()}uiTick(full)}
 if(rain.visible&&!still){const a=rainG.attributes.position;for(let i=0;i<rainN;i++){let y=a.getY(i)-dt*14;if(y<0)y+=30;a.setY(i,y)}a.needsUpdate=true}if(cardTWD!==NAV.twd)drawCard();if(binn.userData.aState!==ANC.down){binn.userData.aState=ANC.down;const c=ANC.down?'#d8402a':'#1e9e4a';binn.userData.aLite.color.set(c);binn.userData.aLite.emissive.set(c);const L=binn.userData.aLab,cv=L.material.map.image,g=cv.getContext('2d');g.clearRect(0,0,256,64);g.fillStyle=ANC.down?'rgba(150,30,20,.9)':'rgba(10,22,34,.85)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='600 32px Barlow, sans-serif';g.textAlign='center';g.fillText(ANC.down?'Anchor DOWN':'Anchor up',128,44);L.material.map.needsUpdate=true}if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
 lev.rotation.z=-TR.thr*.7;cbG.rotation.z+=(-(1-TR.cb)*1.35-cbG.rotation.z)*Math.min(1,dt*.8);cardG.rotation.y=-Math.PI/2+NAV.hdg*DEG;wheel.rotation.z=-TR.helm*2.6;rudder.rotation.y=TR.helm*.55;
-windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;anemo.rotation.y+=dt*W.aws*.35;
+windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;fwA.rotation.y=W.side*W.awa*DEG;fwT.rotation.y=W.side*W.twa*DEG;if(et-fwT0>.3){fwT0=et;drawFW()}anemo.rotation.y+=dt*W.aws*.35;
 luffing.forEach((m,j)=>{m.position.z=still?0:Math.sin(et*26+j*1.7)*.05});
 TT.forEach(q=>{let a;if(still)a=0;else if(q.st==='luff')a=q.w?.9+Math.sin(et*18+q.ph)*.6:Math.sin(et*14+q.ph)*.4;else if(q.st==='stall')a=q.w?Math.sin(et*6+q.ph)*.1:-1.2+Math.sin(et*5+q.ph)*.15;else a=Math.sin(et*7+q.ph)*.07;
 q.m.quaternion.copy(tq.setFromAxisAngle(q.n,a)).multiply(q.q0)});
