@@ -549,7 +549,13 @@ const HMat=(V,t,bs)=>{const r=app(V,W.twa,bs),v=r.aws*.5144;return .614*AH*v*v*h
 const eq=(V,bs)=>{if(W.irons)return 2;for(let t=0;t<=90;t+=.5)if(RM(t)>=HMat(V,t,bs))return t;return 999};
 const $=id=>document.getElementById(id);
 const windI=$('wind'),windO=$('windv'),heelO=$('heel'),limO=$('limits'),over=$('over'),overT=$('overtxt'),navO=$('navline');
-function heelTick(){if(!phys){heelT=0;return}const t=eq(W.tws,NAV.bs),ko=t>57;heelT=ko?100:t}
+const BS={k:0,slide:0,next:0,ft:0,beam:0,hit:-99};
+function beamTick(dt,et){if(!phys||still||ANC.down){BS.k*=.9;BS.slide=0;BS.beam=0;return}
+const Hw=sea.a*1.3,bw=Math.abs(Math.sin((NAV.wdir-NAV.hdg)*DEG)),bsw=SW.h>0?Math.abs(Math.sin((SW.dir-NAV.hdg)*DEG)):0,Hb=Math.max(Hw*bw,SW.h*.45*bsw);BS.beam=Hb;
+if(et>BS.next){const T=Math.max(4,sea.l*7);BS.next=et+T*(1+Math.random()*1.5);const p=clamp((Hb-2.2)/3,0,.7);
+if(Math.random()<p){const ft=Hb*3.281;BS.k=Math.max(BS.k,ft*2.6*(.3+.7*TR.cb));BS.slide=Math.max(BS.slide,Hb*.55*(1-TR.cb));BS.ft=ft;BS.hit=et}}
+BS.k*=Math.exp(-dt/2.2);if(BS.slide>.01){const a=(NAV.hdg+W.side*90)*DEG;NAV.bx+=Math.cos(a)*BS.slide*dt;NAV.bz+=Math.sin(a)*BS.slide*dt;BS.slide*=Math.exp(-dt/3)}}
+function heelTick(){if(!phys){heelT=0;return}const t=eq(W.tws,NAV.bs)+(W.irons?BS.k*.5:BS.k),ko=t>57;heelT=ko?100:t}
 function updLimits(){if(!phys)return;let reef=null,kd=null;for(let V=0;V<=90;V++){const t=eq(V,bsEst(V));if(reef===null&&t>=22)reef=V;if(kd===null&&t>57){kd=V;break}}
 limO.textContent=`${Math.round(AREA*10.764).toLocaleString()} sq ft up as trimmed · at this wind angle reef by about ${reef??'90+'} kn, knockdown about ${kd??'90+'} kn. Rough model: 53,025 lb, righting curve for a heavy centerboard ketch.`}
 const tIn={cb:$('t-cb'),jib:$('t-jib'),stay:$('t-stay'),main:$('t-main'),miz:$('t-miz'),mzs:$('t-mzs'),furl:$('t-furl'),sfurl:$('t-sfurl'),thr:$('t-thr'),lead:$('t-lead'),helm:$('t-helm')},rBtns=[...document.querySelectorAll('.reefs button')],driveO=$('drive');
@@ -564,11 +570,11 @@ $('helmc').addEventListener('click',()=>{TR.helm=0;tIn.helm.value=0});
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){TR.helm=clamp(TR.helm+(e.key==='ArrowRight'?.1:-.1),-1,1);tIn.helm.value=Math.round(TR.helm*100);e.preventDefault()}});
 function uiTick(full){const V=W.tws,t=Math.abs(heelT),ko=heelT>90;windO.textContent=(+windI.value)+' kn'+(NAV.gust>.5?` (gust ${V.toFixed(0)})`:'');
 if(!phys){heelO.className='heel';heelO.setAttribute('aria-disabled','true');heelO.textContent='No heel';over.hidden=true;limO.textContent='Overlay only: heel and sailing are off with all ten sails shown.';driveO.textContent='';navO.textContent=''}
-else{heelO.setAttribute('aria-disabled','false');over.hidden=!ko;if(ko)overT.textContent=` ${Math.round(AREA*10.764).toLocaleString()} sq ft up in ${V.toFixed(0)} kn. Reef earlier.`;
+else{heelO.setAttribute('aria-disabled','false');over.hidden=!ko;if(ko)overT.textContent=BS.k>6?` Tripped by a ${BS.ft.toFixed(0)} ft breaking sea on the beam${TR.cb>.5?' with the board down: she bit and rolled. Raise the centerboard so she slides, or put the sea on the quarter.':'. Put the sea on the quarter and reduce sail.'}`:` ${Math.round(AREA*10.764).toLocaleString()} sq ft up in ${V.toFixed(0)} kn. Reef earlier.`;
 const r=Math.round(t);heelO.className='heel '+(ko?'ko':t>=29?'wet':t>=22?'op':t>=12?'pw':'ok');
 heelO.textContent=TR.down?'Sails down':W.irons?'In irons: bear away':ko?'Over: mast in the water':t>=29?`Heel ${r}° · lee rail under, green water on deck`:t>=22?`Heel ${r}° · overpowered, reef now`:t>=12?`Heel ${r}° · powered up`:`Heel ${r}° · comfortable`;
 driveO.textContent=`Drive ${Math.round(DRIVE*100)}%`+(W.irons?' · head to wind':luffing.length?' · sails luffing, sheet in':TT.some(q=>q.st==='stall')?' · sails stalled, ease out':'');
-navO.textContent=(LIVE?(()=>{const[la,lo]=geoNow(),rn=routeNav();return`${wxText()} · GPS ${dms(la,2,'NS')} ${dms(lo,3,'EW')} · `+(rn?`WPT ${rn.n} BTW ${deg3(rn.btw)} ${rn.dtw.toFixed(2)} nm · `:'')})():'')+(ANC.down?`ANCHORED · ${Math.round(ANC.rode*3.281)} ft rode in ${(depthAt(ANC.x,ANC.z)*3.281).toFixed(0)} ft · `:'')+`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · CB ${TR.cb>.97?'down':TR.cb<.03?'up':Math.round(TR.cb*100)+'% down'} · leeway ${leeway().toFixed(0)}° · rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
+navO.textContent=(LIVE?(()=>{const[la,lo]=geoNow(),rn=routeNav();return`${wxText()} · GPS ${dms(la,2,'NS')} ${dms(lo,3,'EW')} · `+(rn?`WPT ${rn.n} BTW ${deg3(rn.btw)} ${rn.dtw.toFixed(2)} nm · `:'')})():'')+(ANC.down?`ANCHORED · ${Math.round(ANC.rode*3.281)} ft rode in ${(depthAt(ANC.x,ANC.z)*3.281).toFixed(0)} ft · `:'')+`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · CB ${TR.cb>.97?'down':TR.cb<.03?'up':Math.round(TR.cb*100)+'% down'} · leeway ${leeway().toFixed(0)}° ·${BS.beam>2.2?` BEAM SEA ${(BS.beam*3.281).toFixed(0)} ft breaking ·`:''}${BS.slide>.25?' SLIDING ·':''} rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
 if(full)updLimits()}
 syncUI();drawPanel();drawInst();drawPlot();drawMast()}
 windI.addEventListener('input',()=>{windTick();heelTick();uiTick(true)});
@@ -720,7 +726,7 @@ pa.setXYZ(0,bowW.x,bowW.y,bowW.z);pa.setXYZ(1,(bowW.x+ax)/2,-Math.min(d,6)*.6,(b
 const start=location.hash.slice(1);show(C[start]?start:'work');
 const size=()=>{const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);lr.setSize(w,h);cam.aspect=w/h;cam.fov=w<520?58:42;cam.updateProjectionMatrix()};
 const ro=new ResizeObserver(size);ro.observe(stage);size();
-window.roxyView={cam,ctl,NAV,W,TR};
+window.roxyView={cam,ctl,NAV,W,TR,BS,sea};
 const clk=new THREE.Clock();let uiT=0,limT=0,trT=0;const tq=new THREE.Quaternion();
 ren.setAnimationLoop(()=>{const dt=Math.min(.05,clk.getDelta()),et=clk.elapsedTime;
 /* gusts when live */
@@ -733,7 +739,7 @@ const cog=NAV.hdg+W.side*leeway(),m=sp*.5144*dt;NAV.cog=cog;NAV.bx+=Math.cos(cog
 if(et-trT>1){trT=et;TRACK.push([NAV.bx,NAV.bz]);if(TRACK.length>900)TRACK.shift()}
 if(SV!==W.side){const fast=W.twa>100;SV=W.side>0?Math.min(1,SV+dt*(fast?2.6:1.1)):Math.max(-1,SV-dt*(fast?2.6:1.1));if(et-lastB>.04){buildRig();lastB=et}}
 else if(W.side!==built.side||W.irons!==built.irons||Math.abs(W.awa-built.awa)>4){if(et-lastB>.15){buildRig();lastB=et}}
-heelTick()}else NAV.bs=0;
+beamTick(dt,et);heelTick()}else NAV.bs=0;
 if(!still)wave(et*(sea.s>1?1.15:1));
 heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));
 if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
