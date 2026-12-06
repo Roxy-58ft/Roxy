@@ -120,7 +120,7 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 <label>Throttle (astern · ahead)<input type="range" id="t-thr" min="-100" max="100" value="0"></label>
 <label>Helm (port · starboard)<input type="range" id="t-helm" min="-100" max="100" value="0"></label>
 <div class="reefs"><button type="button" id="helmc">Center helm</button></div>
-<div class="reefs"><span>Sails</span><button type="button" id="s-down" aria-pressed="false">Drop sails</button></div>
+<div class="reefs"><span>Sails</span><button type="button" id="s-down" aria-pressed="false">Drop sails</button><button type="button" id="s-main" aria-pressed="false">Drop main</button></div>
 <div class="reefs"><span>Anchor</span><button type="button" id="a-drop">Drop</button><button type="button" id="a-more">+10 m</button><button type="button" id="a-up">Weigh</button></div>
 <div class="reefs"><span>Chart</span><button type="button" id="z-out">−</button><button type="button" id="z-in">+</button></div>
 <div class="reefs"><span>Reef main</span><button type="button" data-r="0">Full</button><button type="button" data-r="1">1</button><button type="button" data-r="2">2</button></div>
@@ -269,7 +269,13 @@ wg.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(wpos.c
 const water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.32,metalness:.15,flatShading:true,transparent:true,opacity:.9,depthWrite:false}));
 water.rotation.x=-Math.PI/2;water.renderOrder=2;scene.add(water);
 const sea={a:1,l:1,s:1,f:.3},SW={h:0,T:10,dir:0},seaCol=new THREE.Color('#1f5a80'),foam=new THREE.Color('#f4f7f8'),tmpc=new THREE.Color();
-const wave=t=>{const A=sea.a,L=sea.l,Sp=sea.s,peak=.54*A,wd=(NAV.wdir+180)*DEG,cw=Math.cos(wd),sw=Math.sin(wd);
+const fieldH=(X,Z,t)=>{const A=sea.a,L=sea.l,Sp=sea.s,wd=(NAV.wdir+180)*DEG,cw=Math.cos(wd),sw=Math.sin(wd),u=X*cw+Z*sw,v=-X*sw+Z*cw;
+let h=A*(.3*Math.sin(u*.21/L-t*1.1*Sp)+.16*Math.sin(v*.3/L+u*.12/L-t*1.5*Sp)+.08*Math.sin((u+v)*.7/L-t*2.3*Sp));if(SW.h>0){const sd2=(SW.dir+180)*DEG,us=X*Math.cos(sd2)+Z*Math.sin(sd2),ks=2*Math.PI/(1.56*SW.T*SW.T);h+=SW.h*.5*Math.sin(ks*us-2*Math.PI/SW.T*t)}return h};
+let tW=0;const MOT={pitch:0,roll:0,heave:0};
+function motionTick(dt){if(still){MOT.pitch=MOT.roll=MOT.heave=0;return}const hd=NAV.hdg*DEG,fx=Math.cos(hd),fz=Math.sin(hd),px=-fz,pz=fx,X=NAV.bx,Z=NAV.bz;
+const hb1=fieldH(X+fx*8,Z+fz*8,tW),hs=fieldH(X-fx*8,Z-fz*8,tW),hp=fieldH(X+px*-2.4,Z+pz*-2.4,tW),hsb=fieldH(X+px*2.4,Z+pz*2.4,tW),hc=fieldH(X,Z,tW);
+const pt=Math.atan2(hb1-hs,16)*.75,rl=Math.atan2(hp-hsb,4.8)*.55,hv=(hb1+hs+hp+hsb+hc)/5*.7,k=Math.min(1,dt*2.2);MOT.pitch+=(pt-MOT.pitch)*k;MOT.roll+=(rl-MOT.roll)*k;MOT.heave+=(hv-MOT.heave)*k}
+const wave=t=>{tW=t;const A=sea.a,L=sea.l,Sp=sea.s,peak=.54*A,wd=(NAV.wdir+180)*DEG,cw=Math.cos(wd),sw=Math.sin(wd);
 for(let i=0;i<wpos.count;i++){const x=wbase[i*3],y=wbase[i*3+1],d=Math.hypot(x,y),k=d<10?.25+.75*d/10:1,X=x+NAV.bx,Z=-y+NAV.bz,u=X*cw+Z*sw,v=-X*sw+Z*cw;
 let h=k*A*(.3*Math.sin(u*.21/L-t*1.1*Sp)+.16*Math.sin(v*.3/L+u*.12/L-t*1.5*Sp)+.08*Math.sin((u+v)*.7/L-t*2.3*Sp));if(SW.h>0){const sd2=(SW.dir+180)*DEG,us=X*Math.cos(sd2)+Z*Math.sin(sd2),ks=2*Math.PI/(1.56*SW.T*SW.T);h+=k*SW.h*.5*Math.sin(ks*us-2*Math.PI/SW.T*t)}wpos.array[i*3+2]=h;
 const f=sea.f*clamp((h-.45*peak-SW.h*.35)/(.4*peak+.01),0,1);tmpc.copy(seaCol).lerp(foam,f);wcol.array[i*3]=tmpc.r;wcol.array[i*3+1]=tmpc.g;wcol.array[i*3+2]=tmpc.b}
@@ -327,7 +333,7 @@ const glow=new THREE.PointLight('#ff5a4a',1.2,5,2);glow.position.set(-3.5,D(-3.5
 const boomMat=new THREE.LineBasicMaterial({color:'#d8dde2'}),sheetMat=new THREE.LineBasicMaterial({color:'#f3efe2'});
 
 /* wind state */
-const W={twa:45,awa:35,aws:15,side:1,irons:false,tws:15};
+const W={twa:45,awa:35,aws:15,side:1,irons:false,tws:15};let SV=1;
 const EOf=awa=>.15+.75*clamp((awa-25)/140,0,1);
 const hf=awa=>awa<=40?1:awa>=170?.15:1-.85*(awa-40)/130;
 const spf=twa=>twa<38?0:twa<50?.6*(twa-38)/12:twa<=110?.6:twa<=150?.58:.5;
@@ -338,21 +344,21 @@ const r=app(W.tws,W.twa,NAV.bs);W.aws=r.aws;W.awa=r.awa;W.irons=W.twa<38}
 /* sails */
 const ROLE={blade:'jib',genoa:'jib',code0:'jib',asym:'jib',stay:'stay',spare:'stay',main:'main',tri:'main',mizzen:'miz',mzstay:'mzs'};
 const FURLS=['blade','genoa','code0'],LEADS=['blade','genoa'];
-const TR={jib:.3,stay:.3,main:.3,miz:.3,mzs:.3,furl:0,sfurl:0,reef:0,thr:0,lead:.5,helm:0,down:false};let SA=[],DRIVE=1;const luffing=[],TT=[];
+const TR={jib:.3,stay:.3,main:.3,miz:.3,mzs:.3,furl:0,sfurl:0,reef:0,thr:0,lead:.5,helm:0,down:false,mainDown:false};let SA=[],DRIVE=1;const luffing=[],TT=[];
 const ttGeo=new THREE.PlaneGeometry(.5,.07).translate(.25,0,0),ttR=new THREE.MeshBasicMaterial({color:'#ff3b30',side:THREE.DoubleSide}),ttG=new THREE.MeshBasicMaterial({color:'#2ecc71',side:THREE.DoubleSide});
 function sail(k,col){
-const d=S[k],role=ROLE[k],e=TR[role],eo=EOf(W.awa),sd=W.side,H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);if(d.tz){T.z=-sd*d.tz;Cl.z=-sd*d.tz*.4}
+const d=S[k],role=ROLE[k],e=TR[role],eo=EOf(W.awa),sd=Math.abs(SV)<.02?.02:SV,sg=Math.sign(sd),H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);if(d.tz){T.z=-sg*d.tz;Cl.z=-sg*d.tz*.4}
 if(k==='main'&&TR.reef){const f=[1,.78,.58][TR.reef],g=[1,.96,.9][TR.reef];const H0=H.clone();H.copy(T).lerp(H0,f);Cl.sub(T).multiplyScalar(g).add(T);Cl.y+=[0,.35,.7][TR.reef]}
 const ang=Math.min(d.sh[0]+d.sh[1]*e,d.boom?85:100);const v=Cl.clone().sub(T);v.applyAxisAngle(V(0,1,0),ang*DEG*sd);Cl.copy(T).add(v);
 if(d.boom)line(T,Cl,rig,boomMat);
 {const fu=FURLS.includes(k)?TR.furl:(k==='stay'||k==='spare')?TR.sfurl:0;if(fu>0){if(fu>.97)return;const lu=H.clone().sub(T).normalize(),pr=T.clone().add(lu.clone().multiplyScalar(Cl.clone().sub(T).dot(lu)));Cl.lerp(pr,fu*.95)}}
 let kf=e>eo?Math.max(.05,1-(e-eo)*2.2):1+(eo-e)*.35,dr=clamp(e<eo?1-(eo-e)*.9:1-(e-eo)*1.6,0,1),lf=e>eo+.22,st=e<eo-.14;
 if(LEADS.includes(k)){const p=TR.lead,ps=clamp(.2+W.tws/40,0,1);kf*=1.1-.25*p;dr*=1-.6*Math.abs(p-ps);
-const lx=LEAD[0]+(LEAD[1]-LEAD[0])*p,car=V(lx,D(lx)+.13,hb(lx)*.86*sd);line(Cl,car,rig,sheetMat);box(.18,.07,.1,car.x,car.y+.03,car.z,steel,rig)}
+const lx=LEAD[0]+(LEAD[1]-LEAD[0])*p,car=V(lx,D(lx)+.13,hb(lx)*.86*sg);line(Cl,car,rig,sheetMat);box(.18,.07,.1,car.x,car.y+.03,car.z,steel,rig)}
 if(W.irons){kf=.08;dr=0;lf=true;st=false}
 const area=T.clone().sub(H).cross(Cl.clone().sub(H)).length()/2;
 SA.push({area,h:(H.y+T.y+Cl.y)/3+1,kf,dr});const bel=d.b*(lf?.3:1);
-const n=new THREE.Vector3().crossVectors(T.clone().sub(H),Cl.clone().sub(H)).normalize();if(n.z*sd<0)n.negate();
+const n=new THREE.Vector3().crossVectors(T.clone().sub(H),Cl.clone().sub(H)).normalize();if(n.z*sg<0)n.negate();
 const pt=(s,t)=>{const L=T.clone().lerp(H,s),E=Cl.clone().lerp(H,s),p=L.clone().lerp(E,t);return p.add(n.clone().multiplyScalar(bel*L.distanceTo(E)*Math.sin(Math.PI*t)))};
 const N=18,M=12,pos=[],idx=[];
 for(let i=0;i<=N;i++)for(let j=0;j<=M;j++){const p=pt(i/N,j/M);pos.push(p.x,p.y,p.z)}
@@ -370,7 +376,7 @@ const o=new CSS2DObject(el);o.position.copy(pt(.3,.5));rig.add(o);
 }
 let built={side:0,awa:0,irons:null};
 function buildRig(){const c=C[curKey];rig.traverse(o=>{if(o.element)o.element.remove();if(o.geometry&&o.geometry!==ttGeo)o.geometry.dispose()});rig.clear();SA=[];luffing.length=0;TT.length=0;
-const cols=c.sails.map((s,i)=>c.own?OWN[s]:c.col[i%c.col.length]);if(!TR.down)c.sails.forEach((s,i)=>sail(s,cols[i]));
+const cols=c.sails.map((s,i)=>c.own?OWN[s]:c.col[i%c.col.length]);if(!TR.down)c.sails.forEach((s,i)=>{if(!(TR.mainDown&&(s==='main'||s==='tri')))sail(s,cols[i])});
 AH=0;AREA=0;let dd=0;SA.forEach(q=>{AH+=q.area*q.h*q.kf;AREA+=q.area;dd+=q.area*q.dr});DRIVE=AREA?dd/AREA:0;
 built={side:W.side,awa:W.awa,irons:W.irons};uiTick(true);return cols}
 
@@ -504,9 +510,9 @@ const cup=new THREE.Mesh(new THREE.SphereGeometry(.06,10,8,0,Math.PI*2,0,Math.PI
 /* cockpit controls */
 const winchMat=new THREE.MeshStandardMaterial({color:'#c9ccd0',metalness:.7,roughness:.3});
 const winchG=new THREE.Group();winchG.visible=false;boat.add(winchG);
-[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['mzs','Mizzen stays\'l sheet',-5.2,-1.3],['furl','Jib furler',-3.9,1.5],['sfurl','Staysail furler',-3.9,-1.5],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['zin','Chart +',-1.78,1.55],['zout','Chart −',-1.78,.35]].forEach(([role,txt,x,z])=>{
-const g=new THREE.Group();g.position.set(role==='zin'||role==='zout'?x+.03:x,role==='reef'||role==='douse'?D(x)+1.3:role==='zin'||role==='zout'?D(.6)+.68+.5:D(x)+.32,z);const mat=winchMat.clone();
-g.add(new THREE.Mesh(role==='reef'||role==='douse'||role==='lead'||role==='zin'||role==='zout'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
+[['jib','Jib sheet',-2.6,1.45],['stay','Staysail sheet',-2.6,-1.45],['main','Mainsheet',-4.6,1.2],['miz','Mizzen sheet',-4.6,-1.2],['mzs','Mizzen stays\'l sheet',-5.2,-1.3],['furl','Jib furler',-3.9,1.5],['sfurl','Staysail furler',-3.9,-1.5],['lead','Jib lead',-3.2,1.45],['reef','Reef main',.2,.3],['anchor','Windlass',8.0,.35],['douse','Drop / hoist sails',.2,-.35],['mdown','Main down / up',.55,0],['zin','Chart +',-1.78,1.55],['zout','Chart −',-1.78,.35]].forEach(([role,txt,x,z])=>{
+const g=new THREE.Group();g.position.set(role==='zin'||role==='zout'?x+.03:x,role==='reef'||role==='douse'||role==='mdown'?D(x)+1.3:role==='zin'||role==='zout'?D(.6)+.68+.5:D(x)+.32,z);const mat=winchMat.clone();
+g.add(new THREE.Mesh(role==='reef'||role==='douse'||role==='mdown'||role==='lead'||role==='zin'||role==='zout'?new THREE.BoxGeometry(.18,.12,.12):new THREE.CylinderGeometry(.11,.13,.2,20),mat));
 const lb=mkLabel(txt);lb.position.y=.3;g.add(lb);const col=new THREE.Mesh(new THREE.SphereGeometry(role==='furl'||role==='sfurl'?.34:.28,10,8),new THREE.MeshBasicMaterial({visible:false}));col.userData={role,mat};g.add(col);CTL.push(col);winchG.add(g)});
 
 /* environment */
@@ -567,7 +573,7 @@ catch(e){LIVE=null;oMsg.textContent=`Couldn't load live data (${e.message}). Thi
 $('o-me').addEventListener('click',()=>{if(!navigator.geolocation){oMsg.textContent='This device can\'t share its location.';return}oMsg.textContent='Getting your location…';navigator.geolocation.getCurrentPosition(p=>{oLat.value=p.coords.latitude.toFixed(4);oLon.value=p.coords.longitude.toFixed(4);oSel.value='';$('o-go').click()},e=>{oMsg.textContent='Location not available ('+e.message+'). Type a lat/lon instead.'},{enableHighAccuracy:true,timeout:15000})});
 $('o-off').addEventListener('click',()=>{LIVE=null;clearTerrain();oMsg.textContent='Back to the sail-set weather.';show(curKey)});
 function liveSea(){SW.h=LIVE.swh||0;SW.T=Math.max(4,LIVE.swp||10);SW.dir=LIVE.swd||0;const h=LIVE.wwh??LIVE.hs,l=clamp((LIVE.wwp||6)/7,.5,2.2);return{a:clamp(h/1.3,.08,4.5),l,s:clamp(1.2/Math.sqrt(l),.6,1.5),f:clamp((LIVE.tws-12)/25,0,1)*.9+(LIVE.hs>3?.2:0)}}
-function applyLive(){NAV.bx=NAV.bz=0;TER.at=[1e9,1e9];loadTerrain(LIVE.lat,LIVE.lon);if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
+function applyLive(){setTimeout(()=>{SV=W.side;buildRig()},50);NAV.bx=NAV.bz=0;TER.at=[1e9,1e9];loadTerrain(LIVE.lat,LIVE.lon);if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
 setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':C[curKey].env==='night'?'night':'day',liveSea());drawCard();windTick();buildRig()}
 
 const cap=$('cap'),btns=[...document.querySelectorAll('#sets button[data-k]')];
@@ -577,7 +583,7 @@ windI.disabled=!phys;
 if(LIVE){NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);setEnv(LIVE.tws>=34||LIVE.hs>=5?'storm':c.env==='night'?'night':'day',liveSea())}
 else{NAV.twd=0;NAV.wdir=0;SW.h=0;windI.value=c.wind;setEnv(c.env,c.sea)}
 if(ANC.down)weighAnchor();NAV.hdg=wrap(NAV.twd+c.twa+360);NAV.bs=phys?Math.min(9.2,c.wind*spf(c.twa)*.9):0;TRACK.length=0;
-windTick();const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,mzs:eo,furl:0,sfurl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}
+windTick();SV=W.side;const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,mzs:eo,furl:0,sfurl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false,mainDown:false});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}const sm0=$('s-main');if(sm0){sm0.textContent='Drop main';sm0.setAttribute('aria-pressed','false')}
 drawCard();const cols=buildRig();heelTick();heelN=heelT>90?0:heelT;
 btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
 cap.innerHTML='<h2></h2><p class="wx"></p><p class="note"></p><ul></ul>';cap.querySelector('.wx').textContent=LIVE?`Live: ${LIVE.name}`:c.wx;
@@ -605,7 +611,7 @@ const rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4(),ctrs=[],act=[null,null];
 const UP=new Set(['furl','sfurl','thr','helm','anchor']);
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-3)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45})));
 ctr.addEventListener('selectstart',()=>{const h=ctr.userData.hit;if(!h){show(order[(order.indexOf(curKey)+1)%order.length]);return}
-if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='face'){faceBow();return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
+if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='face'){faceBow();return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='mdown'){setMain(!TR.mainDown);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
 ctr.addEventListener('selectend',()=>{act[i]=null});
 ctr.addEventListener('squeezestart',()=>{const h=ctr.userData.hit;if(h&&h!=='reef')act[i]={role:h,dir:UP.has(h)?-1:1}});
 ctr.addEventListener('squeezeend',()=>{act[i]=null});scene.add(ctr);ctrs.push(ctr)});
@@ -628,7 +634,7 @@ panel.visible=vrLab;drawPanel();sess.addEventListener('end',endXR)}catch(e){xrms
 let baseRef=null,snapReady=true,helmO=false;const abPrev=[false,false];const ub={x:-5.1,z:0,yaw:-Math.PI/2,h:0},vF=new THREE.Vector3(),vR=new THREE.Vector3(),qq=new THREE.Quaternion();
 const inCockpit=(x,z)=>x>-5.35&&x<-2.2&&Math.abs(z)<1.4;
 const standY=(x,z)=>inCockpit(x,z)?D(x)-.15:(x>-2&&x<3.2&&Math.abs(z)<1.55)?D(.6)+.68:(x>-8.4&&x<-5.8&&Math.abs(z)<1.65)?D(-7.1)+.575:D(x)+.02;
-function setVRPose(){if(!baseRef)return;const P=V(ub.x,standY(ub.x,ub.z)+ub.h,ub.z).applyEuler(boat.rotation),yaw=ub.yaw+boat.rotation.y,qi=qq.setFromAxisAngle(V(0,1,0),yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
+function setVRPose(){if(!baseRef)return;const P=V(ub.x,standY(ub.x,ub.z)+ub.h,ub.z).applyEuler(boat.rotation).add(boat.position),yaw=ub.yaw+boat.rotation.y,qi=qq.setFromAxisAngle(V(0,1,0),yaw).clone().invert(),o=P.negate().applyQuaternion(qi);
 ren.xr.setReferenceSpace(baseRef.getOffsetReferenceSpace(new XRRigidTransform({x:o.x,y:o.y,z:o.z},{x:qi.x,y:qi.y,z:qi.z,w:qi.w})))}
 function faceBow(){const cam2=ren.xr.getCamera();cam2.getWorldDirection(vF);vF.y=0;if(vF.lengthSq()<1e-6)return;vF.normalize().applyAxisAngle(V(0,1,0),-boat.rotation.y);ub.yaw-=Math.atan2(-vF.z,vF.x);setVRPose()}
 let stickPrev=false;
@@ -650,6 +656,8 @@ if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok
 /* drop or hoist all sails */
 const bDown=$('s-down');function setDown(v){if(!phys)return;TR.down=v;bDown.textContent=v?'Hoist sails':'Drop sails';bDown.setAttribute('aria-pressed',v);buildRig()}
 bDown.addEventListener('click',()=>setDown(!TR.down));
+const bMain=$('s-main');function setMain(v){if(!phys)return;TR.mainDown=v;bMain.textContent=v?'Hoist main':'Drop main';bMain.setAttribute('aria-pressed',v);buildRig()}
+bMain.addEventListener('click',()=>setMain(!TR.mainDown));
 /* anchor */
 const ancMat=new THREE.MeshStandardMaterial({color:'#4a4f55',metalness:.7,roughness:.4});const bowAnc=new THREE.Group();bowAnc.position.set(9.25,D(XB)-.25,0);boat.add(bowAnc);
 {const sh=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.6,8),ancMat);sh.position.y=-.25;bowAnc.add(sh);const fl=new THREE.Mesh(new THREE.TorusGeometry(.2,.04,6,12,Math.PI),ancMat);fl.rotation.z=Math.PI;fl.position.y=-.45;bowAnc.add(fl)}
@@ -683,7 +691,8 @@ const bsA=ANC.down?0:bsT;NAV.bs+=(bsA-NAV.bs)*Math.min(1,dt*(ANC.down?.6:bsA>NAV
 if(ANC.down)anchorTick(dt);else{NAV.hdg=wrap(NAV.hdg+TR.helm*10*(Math.min(Math.abs(sp),7)/6+.2)*Math.sign(sp||1)*dt+360);
 const m=sp*.5144*dt;NAV.bx+=Math.cos(NAV.hdg*DEG)*m;NAV.bz+=Math.sin(NAV.hdg*DEG)*m}
 if(et-trT>1){trT=et;TRACK.push([NAV.bx,NAV.bz]);if(TRACK.length>900)TRACK.shift()}
-if(W.side!==built.side||W.irons!==built.irons||Math.abs(W.awa-built.awa)>4){if(et-lastB>.15){buildRig();lastB=et}}
+if(SV!==W.side){const fast=W.twa>100;SV=W.side>0?Math.min(1,SV+dt*(fast?2.6:1.1)):Math.max(-1,SV-dt*(fast?2.6:1.1));if(et-lastB>.04){buildRig();lastB=et}}
+else if(W.side!==built.side||W.irons!==built.irons||Math.abs(W.awa-built.awa)>4){if(et-lastB>.15){buildRig();lastB=et}}
 heelTick()}else NAV.bs=0;
 if(!still)wave(et*(sea.s>1?1.15:1));
 heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));
@@ -695,7 +704,7 @@ windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;anemo.rotation
 luffing.forEach((m,j)=>{m.position.z=still?0:Math.sin(et*26+j*1.7)*.05});
 TT.forEach(q=>{let a;if(still)a=0;else if(q.st==='luff')a=q.w?.9+Math.sin(et*18+q.ph)*.6:Math.sin(et*14+q.ph)*.4;else if(q.st==='stall')a=q.w?Math.sin(et*6+q.ph)*.1:-1.2+Math.sin(et*5+q.ph)*.15;else a=Math.sin(et*7+q.ph)*.07;
 q.m.quaternion.copy(tq.setFromAxisAngle(q.n,a)).multiply(q.q0)});
-boat.rotation.y=-NAV.hdg*DEG;boat.rotation.x=W.side*(heelN+(still||heelT>90||ren.xr.isPresenting?0:sea.a*1.6*Math.sin(et*.9)))*DEG;
+motionTick(dt);boat.rotation.y=-NAV.hdg*DEG;boat.rotation.x=W.side*heelN*DEG+(heelT>90?0:MOT.roll);boat.rotation.z=heelT>90?0:MOT.pitch;boat.position.y=MOT.heave;
 ctl.update();ren.render(scene,cam);lr.render(scene,cam)});
 }
 </script>
