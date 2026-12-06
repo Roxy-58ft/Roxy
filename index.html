@@ -352,8 +352,17 @@ night.add(new THREE.Points(sg,new THREE.PointsMaterial({color:'#ffffff',size:.9,
 const moon=new THREE.Mesh(new THREE.SphereGeometry(5,24,16),new THREE.MeshBasicMaterial({color:'#f4f1e4',fog:false}));moon.position.set(-90,95,-110);night.add(moon);
 const moonLight=new THREE.DirectionalLight('#9fb4d8',.55);moonLight.position.copy(moon.position);night.add(moonLight);
 const navl=(col,x,y,z,pl)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:col}));m.position.set(x,y,z);navG.add(m);if(pl){const l=new THREE.PointLight(col,pl,14,1.6);l.position.set(x,y,z);navG.add(l)}};
-{const ty=D(.2)+24.5;navl('#ff3b30',.25,ty,-.18,6);navl('#34c759',.25,ty,.18,6);navl('#ffffff',.02,ty,0,4);
+const triG=new THREE.Group();navG.add(triG);
+{const ty=D(.2)+24.5;navl('#ff3b30',.25,ty,-.18,6);navl('#34c759',.25,ty,.18,6);navl('#ffffff',.02,ty,0,4);for(let i=navG.children.length-1;i>=0;i--){const o=navG.children[i];if(o!==triG)triG.attach(o)}
 const glow=new THREE.PointLight('#ff5a4a',1.2,5,2);glow.position.set(-3.5,D(-3.5)+1,0);navG.add(glow)}
+/* at anchor: all-round white at the masthead + a low stern anchor light (seen at eye level close in); black ball by day */
+const ancLG=new THREE.Group();ancLG.visible=false;boat.add(ancLG);
+{const wm=new THREE.MeshBasicMaterial({color:'#fffbe8'}),hs=new THREE.MeshStandardMaterial({color:'#c9ccd0',metalness:.6,roughness:.3});
+const top=new THREE.Mesh(new THREE.SphereGeometry(.17,12,8),wm);top.position.set(.15,D(.2)+24.9,0);ancLG.add(top);const tl=new THREE.PointLight('#fff4d6',3,30,1.6);tl.position.copy(top.position);ancLG.add(tl);
+const sx=-8.45,sy=D(-8.45)+2.5,pole=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,2.5,8),hs);pole.position.set(sx,D(-8.45)+1.25,0);ancLG.add(pole);
+const lamp=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.22,12),new THREE.MeshBasicMaterial({color:'#fffbe8'}));lamp.position.set(sx,sy,0);ancLG.add(lamp);
+const cap=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.04,12),hs);cap.position.set(sx,sy+.13,0);ancLG.add(cap);const sl=new THREE.PointLight('#fff4d6',4,22,1.4);sl.position.set(sx,sy,0);ancLG.add(sl)}
+const ancBall=new THREE.Mesh(new THREE.SphereGeometry(.3,16,12),new THREE.MeshStandardMaterial({color:'#111111',roughness:.8}));ancBall.position.set(6.4,D(6.4)+7,0);ancBall.visible=false;boat.add(ancBall);
 const boomMat=new THREE.LineBasicMaterial({color:'#d8dde2'}),sheetMat=new THREE.LineBasicMaterial({color:'#f3efe2'});
 
 /* wind state */
@@ -900,7 +909,7 @@ if(phys)cbTick(dt,et);if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
 if(et-uiT>.25){uiT=et;const full=et-limT>1;if(full){limT=et;drawRoute()}uiTick(full)}
 if(rain.visible&&!still){const a=rainG.attributes.position;for(let i=0;i<rainN;i++){let y=a.getY(i)-dt*14;if(y<0)y+=30;a.setY(i,y)}a.needsUpdate=true}if(cardTWD!==NAV.twd)drawCard();if(binn.userData.aState!==ANC.down){binn.userData.aState=ANC.down;const c=ANC.down?'#d8402a':'#1e9e4a';binn.userData.aLite.color.set(c);binn.userData.aLite.emissive.set(c);const L=binn.userData.aLab,cv=L.material.map.image,g=cv.getContext('2d');g.clearRect(0,0,256,64);g.fillStyle=ANC.down?'rgba(150,30,20,.9)':'rgba(10,22,34,.85)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='600 32px Barlow, sans-serif';g.textAlign='center';g.fillText(ANC.down?'Anchor DOWN':'Anchor up',128,44);L.material.map.needsUpdate=true}if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
 lev.rotation.z=-TR.thr*.7;cbG.rotation.z+=(-(1-TR.cb)*1.35-cbG.rotation.z)*Math.min(1,dt*.8);cardG.rotation.y=-Math.PI/2+NAV.hdg*DEG;wheel.rotation.z=TR.helm*2.6;rudder.rotation.y=TR.helm*.55;
-windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;if(DOCK.on)marina.position.set(-NAV.bx,0,-NAV.bz);fwA.rotation.y=W.side*W.awa*DEG;fwT.rotation.y=W.side*W.twa*DEG;if(et-fwT0>.3){fwT0=et;drawFW()}anemo.rotation.y+=dt*W.aws*.35;
+windex.rotation.y=(W.side*W.awa+(still?0:Math.sin(et*1.3)*4))*DEG;if(DOCK.on)marina.position.set(-NAV.bx,0,-NAV.bz);triG.visible=!ANC.down;ancLG.visible=navG.visible&&ANC.down;ancBall.visible=!navG.visible&&ANC.down;fwA.rotation.y=W.side*W.awa*DEG;fwT.rotation.y=W.side*W.twa*DEG;if(et-fwT0>.3){fwT0=et;drawFW()}anemo.rotation.y+=dt*W.aws*.35;
 luffing.forEach((m,j)=>{m.position.z=still?0:Math.sin(et*26+j*1.7)*.05});
 TT.forEach(q=>{let a;if(still)a=0;else if(q.st==='luff')a=q.w?.9+Math.sin(et*18+q.ph)*.6:Math.sin(et*14+q.ph)*.4;else if(q.st==='stall')a=q.w?Math.sin(et*6+q.ph)*.1:-1.2+Math.sin(et*5+q.ph)*.15;else a=Math.sin(et*7+q.ph)*.07;
 q.m.quaternion.copy(tq.setFromAxisAngle(q.n,a)).multiply(q.q0)});
