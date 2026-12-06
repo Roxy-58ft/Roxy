@@ -142,9 +142,9 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 </div>
 <div class="ocean route">
 <h3>Route</h3>
-<p class="omsg">Load a live spot first. Then tap the chart to drop waypoints; Roxy's track shows in red, the route in magenta, and the plotter shows bearing and distance to the next waypoint.</p>
-<div class="rwrap"><canvas id="rmap" width="900" height="560" aria-label="Route chart: tap to add a waypoint"></canvas></div>
-<div class="orow"><button type="button" id="r-out">Zoom −</button><button type="button" id="r-in">Zoom +</button><button type="button" id="r-undo">Undo waypoint</button><button type="button" id="r-clear">Clear route</button></div>
+<p class="omsg">Load a live spot first. Drag the chart to move it, mouse wheel or Zoom −/+ to zoom, tap to drop waypoints; Roxy's track shows in red, the route in magenta, and the plotter shows bearing and distance to the next waypoint.</p>
+<div class="rwrap"><canvas style="touch-action:none;cursor:grab" id="rmap" width="900" height="560" aria-label="Route chart: tap to add a waypoint"></canvas></div>
+<div class="orow"><button type="button" id="r-out">Zoom −</button><button type="button" id="r-in">Zoom +</button><button type="button" id="r-undo">Undo waypoint</button><button type="button" id="r-clear">Clear route</button><button type="button" id="r-ctr">Center on Roxy</button></div>
 <p id="r-msg" class="omsg"></p>
 </div>
 <div class="xrbar">
@@ -419,7 +419,7 @@ const isl=[[[2600,-1800],[3300,-1200],[3000,-300],[2100,-600],[1900,-1400]],[[-1
 const TILES=new Map();const tileImg=(url)=>{let t=TILES.get(url);if(t)return t;t={img:new Image(),ok:false};t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;drawPlot();if(typeof drawRoute==='function')drawRoute()};t.img.onerror=()=>{t.bad=true};t.img.src=url;TILES.set(url,t);if(TILES.size>400){const k=TILES.keys().next().value;TILES.delete(k)}return t};
 const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),m=(a-d)*60;return`${String(d).padStart(p,'0')}°${m.toFixed(3).padStart(6,'0')}'${v<0?n[1]:n[0]}`};
 const geoNow=()=>{const lat=LIVE.lat+NAV.bx/111320,lon=LIVE.lon+NAV.bz/(111320*Math.cos(LIVE.lat*DEG));return[lat,lon]};
-function drawTiles(g,MP=MPP){const[lat,lon]=geoNow(),c=Math.cos(lat*DEG),z=clamp(Math.round(Math.log2(156543.03*c/MP)),2,17),n=2**z,mpp=156543.03*c/n,sc=mpp/MP;
+function drawTiles(g,MP=MPP,ctr){const[lat,lon]=ctr||geoNow(),c=Math.cos(lat*DEG),z=clamp(Math.round(Math.log2(156543.03*c/MP)),2,17),n=2**z,mpp=156543.03*c/n,sc=mpp/MP;
 const px=(lon+180)/360*256*n,py=(1-Math.log(Math.tan(lat*DEG)+1/Math.cos(lat*DEG))/Math.PI)/2*256*n,R=420/sc;
 g.fillStyle='#aad3df';g.fillRect(-460,-460,920,920);
 for(const layer of ['osm','sea'])for(let tx=Math.floor((px-R)/256);tx<=Math.floor((px+R)/256);tx++)for(let ty=Math.floor((py-R)/256);ty<=Math.floor((py+R)/256);ty++){if(ty<0||ty>=n)continue;const wx=((tx%n)+n)%n;
@@ -627,7 +627,7 @@ if(liveEnv(C[curKey])==='day'){skyU.top.value.lerp(grey,cc*.65);skyU.hor.value.l
 const wet=LIVE.rain>.1||(LIVE.code>=51&&LIVE.code<=67)||(LIVE.code>=80&&LIVE.code<=99);rain.visible=wet;rain.material.opacity=clamp(.3+LIVE.rain*.15,.3,.85);
 if(scene.fog){scene.fog.far=clamp(45+LIVE.vis/90,45,250);scene.fog.near=Math.min(scene.fog.near,scene.fog.far*.4);if(scene.background)scene.background.copy(skyU.hor.value);scene.fog.color.copy(skyU.hor.value)}}
 function liveSea(){SW.h=LIVE.swh||0;SW.T=Math.max(4,LIVE.swp||10);SW.dir=LIVE.swd||0;const h=LIVE.wwh??LIVE.hs,l=clamp((LIVE.wwp||6)/7,.5,2.2);return{a:clamp(h/1.3,.08,4.5),l,s:clamp(1.2/Math.sqrt(l),.6,1.5),f:clamp((LIVE.tws-12)/25,0,1)*.9+(LIVE.hs>3?.2:0)}}
-function applyLive(){ROUTE.length=0;wpI=0;setTimeout(()=>{SV=W.side;buildRig()},50);NAV.bx=NAV.bz=0;TER.at=[1e9,1e9];loadTerrain(LIVE.lat,LIVE.lon);if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
+function applyLive(){ROUTE.length=0;wpI=0;PX=PZ=0;setTimeout(()=>{SV=W.side;buildRig()},50);NAV.bx=NAV.bz=0;TER.at=[1e9,1e9];loadTerrain(LIVE.lat,LIVE.lon);if(ANC.down)weighAnchor();MPP=50;NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);NAV.hdg=wrap(NAV.twd+C[curKey].twa+360);NAV.bs=0;TRACK.length=0;
 setEnv(liveEnv(C[curKey]),liveSea());applyWx();drawCard();windTick();buildRig()}
 
 const cap=$('cap'),btns=[...document.querySelectorAll('#sets button[data-k]')];
@@ -708,19 +708,26 @@ bVR.addEventListener('click',()=>startXR('vr'));bAR.addEventListener('click',()=
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)xrmsg.textContent='Headset ready. Labels show on screen only; in the headset use the panel.'}).catch(()=>{})}
 
 /* route chart on the page */
-const rmap=$('rmap'),rg=rmap.getContext('2d'),rMsg=$('r-msg');let RMPP=40;
+const rmap=$('rmap'),rg=rmap.getContext('2d'),rMsg=$('r-msg');let RMPP=40,PX=0,PZ=0,rDrag=null,rMoved=false;/* PX,PZ: pan offset in metres from Roxy (x north, z east) */
 function drawRoute(){const W2=rmap.width,H2=rmap.height;rg.setTransform(1,0,0,1,0,0);rg.fillStyle='#bfe0f2';rg.fillRect(0,0,W2,H2);
 if(!LIVE){rg.fillStyle='#10223a';rg.font='600 26px Barlow, sans-serif';rg.textAlign='center';const gh=!/claude/.test(location.hostname),L2=gh?['Step 1: in Real ocean above, pick a place','then press Load live wind & waves']:['Routes need live data, which this page blocks.','Open roxy-58ft.github.io/Roxy to plan a route.'];rg.fillText(L2[0],W2/2,H2/2-18);rg.font='500 22px Barlow, sans-serif';rg.fillText(L2[1],W2/2,H2/2+20);return}
-rg.save();rg.translate(W2/2,H2/2);drawTiles(rg,RMPP);const P=(x,z)=>[(z-NAV.bz)/RMPP,-(x-NAV.bx)/RMPP];
+rg.save();rg.translate(W2/2,H2/2);const CX=NAV.bx+PX,CZ=NAV.bz+PZ;drawTiles(rg,RMPP,xz2ll(CX,CZ));const P=(x,z)=>[(z-CZ)/RMPP,-(x-CX)/RMPP];
 if(TRACK.length>1){rg.strokeStyle='#c0392b';rg.setLineDash([6,6]);rg.lineWidth=3;rg.beginPath();TRACK.forEach(([x,z],i)=>{const[a,b]=P(x,z);i?rg.lineTo(a,b):rg.moveTo(a,b)});rg.stroke();rg.setLineDash([])}
 if(ROUTE.length){rg.strokeStyle='#d01fd6';rg.lineWidth=3;rg.beginPath();const[a0,b0]=P(NAV.bx,NAV.bz);rg.moveTo(a0,b0);ROUTE.slice(wpI).forEach(w=>{const[a,b]=P(...ll2xz(...w));rg.lineTo(a,b)});rg.stroke();
 ROUTE.forEach((w,i)=>{const[a,b]=P(...ll2xz(...w));rg.fillStyle=i<wpI?'#888':'#d01fd6';rg.beginPath();rg.arc(a,b,9,0,Math.PI*2);rg.fill();rg.fillStyle='#fff';rg.font='600 13px Barlow, sans-serif';rg.textAlign='center';rg.fillText(i+1,a,b+4)})}
-rg.rotate(NAV.hdg*DEG);rg.fillStyle='#1b1f24';rg.beginPath();rg.moveTo(0,-16);rg.lineTo(10,12);rg.lineTo(0,6);rg.lineTo(-10,12);rg.closePath();rg.fill();rg.restore();
-const rng=(W2/2)*RMPP/1852;rg.fillStyle='rgba(16,21,27,.8)';rg.fillRect(8,H2-36,330,28);rg.fillStyle='#fff';rg.font='600 15px Barlow, sans-serif';rg.textAlign='left';rg.fillText(`North up · half-width ${rng<1?rng.toFixed(2):rng.toFixed(1)} nm · © OpenStreetMap, OpenSeaMap`,14,H2-17);
+rg.translate(...P(NAV.bx,NAV.bz));rg.rotate(NAV.hdg*DEG);rg.fillStyle='#1b1f24';rg.beginPath();rg.moveTo(0,-16);rg.lineTo(10,12);rg.lineTo(0,6);rg.lineTo(-10,12);rg.closePath();rg.fill();rg.restore();
+const rng=(W2/2)*RMPP/1852;const lt=`North up · half-width ${rng<1?rng.toFixed(2):rng.toFixed(1)} nm · drag to move · © OpenStreetMap, OpenSeaMap`;rg.font='600 15px Barlow, sans-serif';rg.fillStyle='rgba(16,21,27,.8)';rg.fillRect(8,H2-36,rg.measureText(lt).width+14,28);rg.fillStyle='#fff';rg.textAlign='left';rg.fillText(lt,14,H2-17);
 const rn=routeNav();rMsg.textContent=ROUTE.length?`${ROUTE.length} waypoint${ROUTE.length>1?'s':''}`+(rn?` · next WPT ${rn.n}: steer ${deg3(rn.btw)}, ${rn.dtw.toFixed(2)} nm`:' · route complete'):''}
-rmap.addEventListener('click',e=>{if(!LIVE){rMsg.textContent='Load a live spot first.';return}const r=rmap.getBoundingClientRect(),cx=(e.clientX-r.left)*rmap.width/r.width-rmap.width/2,cy=(e.clientY-r.top)*rmap.height/r.height-rmap.height/2;
-const x=NAV.bx-cy*RMPP,z=NAV.bz+cx*RMPP;ROUTE.push(xz2ll(x,z));drawRoute();drawPlot()});
-$('r-in').addEventListener('click',()=>{RMPP=Math.max(3,RMPP/2);drawRoute()});$('r-out').addEventListener('click',()=>{RMPP=Math.min(1600,RMPP*2);drawRoute()});
+rmap.addEventListener('click',e=>{if(rMoved){rMoved=false;return}if(!LIVE){rMsg.textContent='Load a live spot first.';return}const r=rmap.getBoundingClientRect(),cx=(e.clientX-r.left)*rmap.width/r.width-rmap.width/2,cy=(e.clientY-r.top)*rmap.height/r.height-rmap.height/2;
+const x=NAV.bx+PX-cy*RMPP,z=NAV.bz+PZ+cx*RMPP;ROUTE.push(xz2ll(x,z));drawRoute();drawPlot()});
+$('r-in').addEventListener('click',()=>{RMPP=Math.max(3,RMPP/2);drawRoute()});
+/* drag to pan, wheel to zoom, Center on Roxy */
+rmap.addEventListener('pointerdown',e=>{if(!LIVE)return;rDrag={x:e.clientX,y:e.clientY,px:PX,pz:PZ};rMoved=false;rmap.setPointerCapture(e.pointerId)});
+rmap.addEventListener('pointermove',e=>{if(!rDrag)return;const r=rmap.getBoundingClientRect(),k=rmap.width/r.width,dx=(e.clientX-rDrag.x)*k,dy=(e.clientY-rDrag.y)*k;
+if(!rMoved&&Math.hypot(dx,dy)<6)return;rMoved=true;rmap.style.cursor='grabbing';PX=rDrag.px+dy*RMPP;PZ=rDrag.pz-dx*RMPP;drawRoute()});
+const rEnd=()=>{rDrag=null;rmap.style.cursor='grab'};rmap.addEventListener('pointerup',rEnd);rmap.addEventListener('pointercancel',()=>{rEnd();rMoved=false});
+rmap.addEventListener('wheel',e=>{if(!LIVE)return;e.preventDefault();RMPP=clamp(RMPP*(e.deltaY>0?1.25:.8),3,1600);drawRoute()},{passive:false});
+$('r-ctr').addEventListener('click',()=>{PX=PZ=0;drawRoute()});$('r-out').addEventListener('click',()=>{RMPP=Math.min(1600,RMPP*2);drawRoute()});
 $('r-undo').addEventListener('click',()=>{ROUTE.pop();if(wpI>ROUTE.length)wpI=ROUTE.length;drawRoute();drawPlot()});$('r-clear').addEventListener('click',()=>{ROUTE.length=0;wpI=0;drawRoute();drawPlot()});
 /* drop or hoist all sails */
 const bDown=$('s-down');function setDown(v){if(!phys)return;TR.down=v;bDown.textContent=v?'Hoist sails':'Drop sails';bDown.setAttribute('aria-pressed',v);buildRig()}
