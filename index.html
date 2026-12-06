@@ -71,6 +71,8 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 .reefs{display:flex;align-items:center;gap:6px;font-weight:600}
 .reefs button{min-height:36px;min-width:44px;border-radius:6px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 14px Barlow,sans-serif;cursor:pointer}
 .reefs button[aria-pressed=true]{background:#185FA5;color:#fff;border-color:#185FA5}
+#cbrow{grid-column:1/-1;flex-wrap:wrap}
+.cbst{margin-left:6px;font-weight:500;font-size:13px;opacity:.8}
 .reefs button:disabled{opacity:.35;cursor:not-allowed}
 .trimhint{margin:6px 0 0;font-size:13px;color:var(--mut)}.trimhint b{color:var(--ink);margin-left:8px}
 .navline{margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
@@ -118,7 +120,8 @@ h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-heig
 <label>Mizzen stays'l sheet<input type="range" id="t-mzs" min="0" max="100"></label>
 <label>Furl jib<input type="range" id="t-furl" min="0" max="100"></label>
 <label>Furl staysail<input type="range" id="t-sfurl" min="0" max="100" value="0"></label>
-<label>Centerboard (up · down)<input type="range" id="t-cb" min="0" max="100" value="100"></label>
+<label>Centerboard (up · down)<input type="range" id="t-cb" min="0" max="100" step="25" value="100"></label>
+<div class="reefs" id="cbrow"><span>Board</span><button type="button" data-cb="0">Up</button><button type="button" data-cb="25">¼</button><button type="button" data-cb="50">½</button><button type="button" data-cb="75">¾</button><button type="button" data-cb="100">Down</button><span id="cbst" class="cbst"></span></div>
 <label>Jib lead (fwd · aft)<input type="range" id="t-lead" min="0" max="100" value="50"></label>
 <label>Throttle (astern · ahead)<input type="range" id="t-thr" min="-100" max="100" value="0"></label>
 <label>Helm (port · starboard)<input type="range" id="t-helm" min="-100" max="100" value="0"></label>
@@ -349,13 +352,19 @@ const hf=awa=>awa<=40?1:awa>=170?.15:1-.85*(awa-40)/130;
 const IRN=()=>38+(1-TR.cb)*12;const spf=twa=>{const i=IRN(),cb=TR.cb;let v=twa<i?0:twa<i+12?.6*(twa-i)/12:twa<=110?.6:twa<=150?.58:.5;if(twa<90)v*=.6+.4*cb;else if(twa>120)v*=1+.06*(1-cb);return v};
 const leeway=()=>W.irons?0:(2+(1-TR.cb)*11)*hf(W.awa)*clamp(NAV.bs/4,0,1);
 const app=(tws,twa,bs)=>{const x=tws*Math.cos(twa*DEG)+bs,y=tws*Math.sin(twa*DEG);return{aws:Math.hypot(x,y),awa:Math.atan2(y,x)/DEG}};
+const CBN=['up','¼ down','½ down','¾ down','down'],cbName=v=>CBN[Math.round(v*4)];
+/* centerboard: set a target notch (quarter steps); the pendant winds it there at ~2 s per notch */
+function cbSet(v){TR.cbT=clamp(Math.round(v*4)/4,0,1);if(typeof syncUI==='function')syncUI()}
+function cbStep(d){cbSet(Math.round(TR.cbT*4)/4+d*.25)}
+let cbB=0;function cbTick(dt,et){const d=TR.cbT-TR.cb;if(Math.abs(d)<1e-4){if(TR.cb!==TR.cbT){TR.cb=TR.cbT;windTick();buildRig()}return}
+TR.cb+=Math.sign(d)*Math.min(Math.abs(d),.125*dt);if(Math.abs(TR.cbT-TR.cb)<1e-4)TR.cb=TR.cbT;if(et-cbB>.15||TR.cb===TR.cbT){cbB=et;windTick();buildRig()}}
 function windTick(){const a=wrap(NAV.twd-NAV.hdg);W.twa=Math.abs(a);if(Math.abs(a)>.5&&Math.abs(a)<179.5)W.side=a<0?1:-1;W.tws=+windI.value+NAV.gust;
 const r=app(W.tws,W.twa,NAV.bs);W.aws=r.aws;W.awa=r.awa;W.irons=W.twa<IRN()}
 
 /* sails */
 const ROLE={blade:'jib',genoa:'jib',code0:'jib',asym:'jib',stay:'stay',spare:'stay',main:'main',tri:'main',mizzen:'miz',mzstay:'mzs'};
 const FURLS=['blade','genoa','code0'],LEADS=['blade','genoa'];
-const TR={jib:.3,stay:.3,main:.3,miz:.3,mzs:.3,furl:0,sfurl:0,reef:0,thr:0,lead:.5,helm:0,down:false,mainDown:false,cb:1};let SA=[],DRIVE=1;const luffing=[],TT=[];
+const TR={jib:.3,stay:.3,main:.3,miz:.3,mzs:.3,furl:0,sfurl:0,reef:0,thr:0,lead:.5,helm:0,down:false,mainDown:false,cb:1,cbT:1};let SA=[],DRIVE=1;const luffing=[],TT=[];
 const ttGeo=new THREE.PlaneGeometry(.5,.07).translate(.25,0,0),ttR=new THREE.MeshBasicMaterial({color:'#ff3b30',side:THREE.DoubleSide}),ttG=new THREE.MeshBasicMaterial({color:'#2ecc71',side:THREE.DoubleSide});
 function sail(k,col){
 const d=S[k],role=ROLE[k],e=TR[role],eo=EOf(W.awa),sd=Math.abs(SV)<.02?.02:SV,sg=Math.sign(sd),H=V(...d.h,0),T=V(...d.t,0),Cl=V(...d.c,0);if(d.tz){T.z=-sg*d.tz;Cl.z=-sg*d.tz*.4}
@@ -558,23 +567,24 @@ BS.k*=Math.exp(-dt/2.2);if(BS.slide>.01){const a=(NAV.hdg+W.side*90)*DEG;NAV.bx+
 function heelTick(){if(!phys){heelT=0;return}const t=eq(W.tws,NAV.bs)+(W.irons?BS.k*.5:BS.k),ko=t>57;heelT=ko?100:t}
 function updLimits(){if(!phys)return;let reef=null,kd=null;for(let V=0;V<=90;V++){const t=eq(V,bsEst(V));if(reef===null&&t>=22)reef=V;if(kd===null&&t>57){kd=V;break}}
 limO.textContent=`${Math.round(AREA*10.764).toLocaleString()} sq ft up as trimmed · at this wind angle reef by about ${reef??'90+'} kn, knockdown about ${kd??'90+'} kn. Rough model: 53,025 lb, righting curve for a heavy centerboard ketch.`}
-const tIn={cb:$('t-cb'),jib:$('t-jib'),stay:$('t-stay'),main:$('t-main'),miz:$('t-miz'),mzs:$('t-mzs'),furl:$('t-furl'),sfurl:$('t-sfurl'),thr:$('t-thr'),lead:$('t-lead'),helm:$('t-helm')},rBtns=[...document.querySelectorAll('.reefs button')],driveO=$('drive');
+const tIn={cb:$('t-cb'),jib:$('t-jib'),stay:$('t-stay'),main:$('t-main'),miz:$('t-miz'),mzs:$('t-mzs'),furl:$('t-furl'),sfurl:$('t-sfurl'),thr:$('t-thr'),lead:$('t-lead'),helm:$('t-helm')},rBtns=[...document.querySelectorAll('.reefs button[data-r]')],cbBtns=[...document.querySelectorAll('#cbrow button')],cbSt=$('cbst'),driveO=$('drive');
 function syncUI(){const c=C[curKey],roles=new Set(c.sails.map(q=>ROLE[q])),off=!phys;
 ['jib','stay','main','miz','mzs'].forEach(r=>{tIn[r].value=Math.round(TR[r]*100);tIn[r].disabled=off||!roles.has(r)});
-tIn.cb.value=Math.round(TR.cb*100);tIn.cb.disabled=off;tIn.furl.value=Math.round(TR.furl*100);tIn.sfurl.value=Math.round(TR.sfurl*100);tIn.sfurl.disabled=off||!c.sails.some(q=>q==='stay'||q==='spare');tIn.thr.value=Math.round(TR.thr*100);tIn.helm.value=Math.round(TR.helm*100);tIn.lead.value=Math.round(TR.lead*100);
+tIn.cb.value=Math.round(TR.cbT*100);tIn.cb.disabled=off;cbBtns.forEach(b=>{b.disabled=off;b.setAttribute('aria-pressed',+b.dataset.cb===Math.round(TR.cbT*100))});tIn.furl.value=Math.round(TR.furl*100);tIn.sfurl.value=Math.round(TR.sfurl*100);tIn.sfurl.disabled=off||!c.sails.some(q=>q==='stay'||q==='spare');tIn.thr.value=Math.round(TR.thr*100);tIn.helm.value=Math.round(TR.helm*100);tIn.lead.value=Math.round(TR.lead*100);
 tIn.furl.disabled=off||!c.sails.some(q=>FURLS.includes(q));tIn.lead.disabled=off||!c.sails.some(q=>LEADS.includes(q));tIn.helm.disabled=tIn.thr.disabled=off;
 rBtns.forEach(b=>{b.disabled=off||!c.sails.includes('main');b.setAttribute('aria-pressed',+b.dataset.r===TR.reef)})}
-Object.entries(tIn).forEach(([r,el])=>el.addEventListener('input',()=>{TR[r]=el.value/100;if(r==='thr'||r==='helm')return;if(r==='cb'){windTick();}buildRig()}));
+Object.entries(tIn).forEach(([r,el])=>el.addEventListener('input',()=>{if(r==='cb'){cbSet(el.value/100);return}TR[r]=el.value/100;if(r==='thr'||r==='helm')return;buildRig()}));
+cbBtns.forEach(b=>b.addEventListener('click',()=>cbSet(+b.dataset.cb/100)));
 rBtns.forEach(b=>b.addEventListener('click',()=>{TR.reef=+b.dataset.r;buildRig()}));
 $('helmc').addEventListener('click',()=>{TR.helm=0;tIn.helm.value=0});
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){TR.helm=clamp(TR.helm+(e.key==='ArrowRight'?.1:-.1),-1,1);tIn.helm.value=Math.round(TR.helm*100);e.preventDefault()}});
-function uiTick(full){const V=W.tws,t=Math.abs(heelT),ko=heelT>90;windO.textContent=(+windI.value)+' kn'+(NAV.gust>.5?` (gust ${V.toFixed(0)})`:'');
+function uiTick(full){if(cbSt)cbSt.textContent=TR.cb===TR.cbT?cbName(TR.cb):(TR.cbT<TR.cb?'↑ raising… ':'↓ lowering… ')+cbName(TR.cb);const V=W.tws,t=Math.abs(heelT),ko=heelT>90;windO.textContent=(+windI.value)+' kn'+(NAV.gust>.5?` (gust ${V.toFixed(0)})`:'');
 if(!phys){heelO.className='heel';heelO.setAttribute('aria-disabled','true');heelO.textContent='No heel';over.hidden=true;limO.textContent='Overlay only: heel and sailing are off with all ten sails shown.';driveO.textContent='';navO.textContent=''}
 else{heelO.setAttribute('aria-disabled','false');over.hidden=!ko;if(ko)overT.textContent=BS.k>6?` Tripped by a ${BS.ft.toFixed(0)} ft breaking sea on the beam${TR.cb>.5?' with the board down: she bit and rolled. Raise the centerboard so she slides, or put the sea on the quarter.':'. Put the sea on the quarter and reduce sail.'}`:` ${Math.round(AREA*10.764).toLocaleString()} sq ft up in ${V.toFixed(0)} kn. Reef earlier.`;
 const r=Math.round(t);heelO.className='heel '+(ko?'ko':t>=29?'wet':t>=22?'op':t>=12?'pw':'ok');
 heelO.textContent=TR.down?'Sails down':W.irons?'In irons: bear away':ko?'Over: mast in the water':t>=29?`Heel ${r}° · lee rail under, green water on deck`:t>=22?`Heel ${r}° · overpowered, reef now`:t>=12?`Heel ${r}° · powered up`:`Heel ${r}° · comfortable`;
 driveO.textContent=`Drive ${Math.round(DRIVE*100)}%`+(W.irons?' · head to wind':luffing.length?' · sails luffing, sheet in':TT.some(q=>q.st==='stall')?' · sails stalled, ease out':'');
-navO.textContent=(LIVE?(()=>{const[la,lo]=geoNow(),rn=routeNav();return`${wxText()} · GPS ${dms(la,2,'NS')} ${dms(lo,3,'EW')} · `+(rn?`WPT ${rn.n} BTW ${deg3(rn.btw)} ${rn.dtw.toFixed(2)} nm · `:'')})():'')+(ANC.down?`ANCHORED · ${Math.round(ANC.rode*3.281)} ft rode in ${(depthAt(ANC.x,ANC.z)*3.281).toFixed(0)} ft · `:'')+`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · CB ${TR.cb>.97?'down':TR.cb<.03?'up':Math.round(TR.cb*100)+'% down'} · leeway ${leeway().toFixed(0)}° ·${BS.beam>2.2?` BEAM SEA ${(BS.beam*3.281).toFixed(0)} ft breaking ·`:''}${BS.slide>.25?' SLIDING ·':''} rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
+navO.textContent=(LIVE?(()=>{const[la,lo]=geoNow(),rn=routeNav();return`${wxText()} · GPS ${dms(la,2,'NS')} ${dms(lo,3,'EW')} · `+(rn?`WPT ${rn.n} BTW ${deg3(rn.btw)} ${rn.dtw.toFixed(2)} nm · `:'')})():'')+(ANC.down?`ANCHORED · ${Math.round(ANC.rode*3.281)} ft rode in ${(depthAt(ANC.x,ANC.z)*3.281).toFixed(0)} ft · `:'')+`HDG ${deg3(NAV.hdg)} · TWA ${Math.round(W.twa)}° ${W.side>0?'port':'starboard'} tack · ${NAV.bs.toFixed(1)} kn · CB ${cbName(TR.cb)}${TR.cb!==TR.cbT?(TR.cbT<TR.cb?' ↑ raising to ':' ↓ lowering to ')+cbName(TR.cbT):''} · leeway ${leeway().toFixed(0)}° ·${BS.beam>2.2?` BEAM SEA ${(BS.beam*3.281).toFixed(0)} ft breaking ·`:''}${BS.slide>.25?' SLIDING ·':''} rudder ${Math.round(Math.abs(TR.helm)*30)}° ${TR.helm>0?'starboard':TR.helm<0?'port':''}`;
 if(full)updLimits()}
 syncUI();drawPanel();drawInst();drawPlot();drawMast()}
 windI.addEventListener('input',()=>{windTick();heelTick();uiTick(true)});
@@ -614,7 +624,7 @@ windI.disabled=!phys;
 if(LIVE){NAV.twd=LIVE.twd;NAV.wdir=LIVE.wdir;windI.value=Math.round(LIVE.tws);setEnv(liveEnv(c),liveSea());applyWx()}
 else{NAV.twd=0;NAV.wdir=0;SW.h=0;windI.value=c.wind;setEnv(c.env,c.sea)}
 if(ANC.down)weighAnchor();NAV.hdg=wrap(NAV.twd+c.twa+360);NAV.bs=phys?Math.min(9.2,c.wind*spf(c.twa)*.9):0;TRACK.length=0;
-windTick();SV=W.side;const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,mzs:eo,furl:0,sfurl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false,mainDown:false,cb:1});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}const sm0=$('s-main');if(sm0){sm0.textContent='Drop main';sm0.setAttribute('aria-pressed','false')}
+windTick();SV=W.side;const eo=EOf(W.awa);Object.assign(TR,{jib:eo,stay:eo,main:eo,miz:eo,mzs:eo,furl:0,sfurl:0,reef:c.reef||0,thr:0,helm:0,lead:.5,down:false,mainDown:false,cb:1,cbT:1});const sd0=$('s-down');if(sd0){sd0.textContent='Drop sails';sd0.setAttribute('aria-pressed','false')}const sm0=$('s-main');if(sm0){sm0.textContent='Drop main';sm0.setAttribute('aria-pressed','false')}
 drawCard();const cols=buildRig();heelTick();heelN=heelT>90?0:heelT;
 btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
 cap.innerHTML='<h2></h2><p class="wx"></p><p class="note"></p><ul></ul>';cap.querySelector('.wx').textContent=LIVE?`Live: ${LIVE.name}`:c.wx;
@@ -632,19 +642,19 @@ const pc=document.createElement('canvas');pc.width=1024;pc.height=448;const ptx=
 const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.525),new THREE.MeshBasicMaterial({map:ptx,transparent:true,fog:false,depthTest:false}));panel.renderOrder=10;panel.visible=false;scene.add(panel);
 function drawPanel(){if(!panel.visible)return;const g=pc.getContext('2d');g.clearRect(0,0,1024,448);g.fillStyle='rgba(10,22,34,.9)';g.fillRect(0,0,1024,448);
 g.fillStyle='#ffffff';g.font='600 60px Barlow, sans-serif';g.textAlign='left';g.fillText('Roxy · '+C[curKey].n,40,85);
-g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent+`   ·   CB ${Math.round(TR.cb*100)}%   ·   Jib furl ${Math.round(TR.furl*100)}%  Stays'l ${Math.round(TR.sfurl*100)}%`,40,200);
+g.font='36px Barlow, sans-serif';g.fillText(`${W.tws.toFixed(0)} kn true · ${deg3(NAV.hdg)} · ${NAV.bs.toFixed(1)} kn · Drive ${Math.round(DRIVE*100)}%`,40,150);g.fillText(heelO.textContent+`   ·   CB ${cbName(TR.cb)}${TR.cb!==TR.cbT?' → '+cbName(TR.cbT):''}   ·   Jib furl ${Math.round(TR.furl*100)}%  Stays'l ${Math.round(TR.sfurl*100)}%`,40,200);
 g.fillStyle='#b9c7d3';g.font='25px Barlow, sans-serif';
-['Winch / lead / furler: Trigger = in   Grip = out   (Centerboard: Trigger = raise, Grip = lower)','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Face the bow: blue hub on the wheel, or click the right stick   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − beside the plotter   Blue box on the pedestal: labels on/off'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
+['Winch / lead / furler: Trigger = in   Grip = out   (Centerboard: each Trigger click = raise ¼, each Grip = lower ¼)','At the wheel: right stick left/right steers  (up/down = taller/shorter)','Throttle: Trigger = ahead   Grip = astern','Trigger at nothing: next sail set   A / B: wind down / up','Face the bow: blue hub on the wheel, or click the right stick   Main mast: Reef + Drop/hoist sails   Windlass: bow (Trigger = drop/pay out, Grip = haul)','Chart + / − beside the plotter   Blue box on the pedestal: labels on/off'].forEach((t,i)=>g.fillText(t,40,250+i*33));ptx.needsUpdate=true}
 
 /* controllers */
 const order=['work','genoa','reach','down','storm','night'];
 const rc=new THREE.Raycaster(),tmpM=new THREE.Matrix4(),ctrs=[],act=[null,null];let dirty=false,lastB=0;
-const UP=new Set(['furl','sfurl','thr','helm','anchor']);/* centerboard: trigger raises (cb toward 0), grip lowers */
+const UP=new Set(['furl','sfurl','thr','helm','anchor']);/* centerboard: one click = one quarter notch (see cbStep) */
 [0,1].forEach(i=>{const ctr=ren.xr.getController(i);ctr.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-3)]),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.45})));
 ctr.addEventListener('selectstart',()=>{const h=ctr.userData.hit;if(!h){show(order[(order.indexOf(curKey)+1)%order.length]);return}
-if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='face'){faceBow();return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='mdown'){setMain(!TR.mainDown);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}act[i]={role:h,dir:UP.has(h)?1:-1}});
+if(h==='reef'){if(C[curKey].sails.includes('main')){TR.reef=(TR.reef+1)%3;buildRig()}return}if(h==='face'){faceBow();return}if(h==='labels'){vrLab=!vrLab;LBL.forEach(v=>v.visible=vrLab);mspr.visible=vrLab;panel.visible=vrLab&&!!xrMode;if(vrLab)drawPanel();return}if(h==='douse'){setDown(!TR.down);return}if(h==='mdown'){setMain(!TR.mainDown);return}if(h==='zin'||h==='zout'){zoomBy(h==='zin'?-1:1);return}if(h==='anchor'&&!ANC.down){dropAnchor();return}if(h==='cb'){if(phys)cbStep(-1);return}act[i]={role:h,dir:UP.has(h)?1:-1}});
 ctr.addEventListener('selectend',()=>{act[i]=null});
-ctr.addEventListener('squeezestart',()=>{const h=ctr.userData.hit;if(h&&h!=='reef')act[i]={role:h,dir:UP.has(h)?-1:1}});
+ctr.addEventListener('squeezestart',()=>{const h=ctr.userData.hit;if(h==='cb'){if(phys)cbStep(1);return}if(h&&h!=='reef')act[i]={role:h,dir:UP.has(h)?-1:1}});
 ctr.addEventListener('squeezeend',()=>{act[i]=null});scene.add(ctr);ctrs.push(ctr)});
 function vrHands(dt,et){for(const ctr of ctrs){tmpM.identity().extractRotation(ctr.matrixWorld);rc.ray.origin.setFromMatrixPosition(ctr.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
 const h=rc.intersectObjects(CTL,false)[0];ctr.userData.hit=h&&h.distance<3?h.object.userData.role:null}
@@ -742,7 +752,7 @@ else if(W.side!==built.side||W.irons!==built.irons||Math.abs(W.awa-built.awa)>4)
 beamTick(dt,et);heelTick()}else NAV.bs=0;
 if(!still)wave(et*(sea.s>1?1.15:1));
 heelN+=(heelT-heelN)*Math.min(1,dt*(heelT>90?.9:1.6));
-if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
+if(phys)cbTick(dt,et);if(xrMode==='vr'){vrMove(dt);vrHands(dt,et)}
 if(et-uiT>.25){uiT=et;const full=et-limT>1;if(full){limT=et;drawRoute()}uiTick(full)}
 if(rain.visible&&!still){const a=rainG.attributes.position;for(let i=0;i<rainN;i++){let y=a.getY(i)-dt*14;if(y<0)y+=30;a.setY(i,y)}a.needsUpdate=true}if(cardTWD!==NAV.twd)drawCard();if(binn.userData.aState!==ANC.down){binn.userData.aState=ANC.down;const c=ANC.down?'#d8402a':'#1e9e4a';binn.userData.aLite.color.set(c);binn.userData.aLite.emissive.set(c);const L=binn.userData.aLab,cv=L.material.map.image,g=cv.getContext('2d');g.clearRect(0,0,256,64);g.fillStyle=ANC.down?'rgba(150,30,20,.9)':'rgba(10,22,34,.85)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='600 32px Barlow, sans-serif';g.textAlign='center';g.fillText(ANC.down?'Anchor DOWN':'Anchor up',128,44);L.material.map.needsUpdate=true}if(LIVE&&TER.ok&&et-trT<.05)buildTerrain(false);
 lev.rotation.z=-TR.thr*.7;cbG.rotation.z+=(-(1-TR.cb)*1.35-cbG.rotation.z)*Math.min(1,dt*.8);cardG.rotation.y=-Math.PI/2+NAV.hdg*DEG;wheel.rotation.z=-TR.helm*2.6;rudder.rotation.y=TR.helm*.55;
